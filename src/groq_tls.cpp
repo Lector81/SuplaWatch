@@ -110,7 +110,9 @@ bool GroqTls::connect(const char *host, uint16_t port) {
   c_ = new GroqTlsCtx();
   iobuf_ = (uint8_t *)malloc(BR_SSL_BUFSIZE_MONO);
   if (!tcp_ || !c_ || !iobuf_) { err_ = -100; stop(); return false; }
-  if (!tcp_->connect(host, port, 8000)) { err_ = -101; stop(); return false; }
+  IPAddress ip;
+  if (WiFi.hostByName(host, ip) != 1) { err_ = -104; stop(); return false; }      // DNS
+  if (!tcp_->connect(ip, port, 10000)) { err_ = -101; stop(); return false; }
   tcp_->setNoDelay(true);
 
   initProfile(&c_->sc, &c_->x509);

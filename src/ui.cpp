@@ -718,7 +718,7 @@ static void drawUpdPage() {
   const char *b = updButton();
   roundRect(12, BT_Y, 216, BT_H, 10, !b ? C_CARD : updBtnDown ? C_HOLD : s == UP_AVAILABLE ? C_GREEN : C_CARD);
   textC(BT_Y + 37, kFontM, !b ? C_GREY : s == UP_AVAILABLE && !updBtnDown ? C_BLACK : C_WHITE, b ? b : "Sprawdzam...");
-  if (cur.hint.length()) textC(262, kFontS, C_GREY, cur.hint.c_str());
+  if (cur.hint.length()) textC(262, kFontS, C_GREY, cur.hint.c_str());      // takze odliczanie przy trzymaniu BOOT
   homeBar();
 }
 

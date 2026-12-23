@@ -263,7 +263,7 @@ static void render() {
   if (bootDownAt == 1) m.hint = "Hasło do strony usunięte";
   else if (bootDownAt && millis() - bootDownAt > 2000)
     m.hint = "Trzymaj " + String((PASS_RESET_MS - min(millis() - bootDownAt, PASS_RESET_MS)) / 1000 + 1) + " s, aby usunąć hasło";
-  else m.hint = "Supla Watch by Lector";
+  else m.hint = "Supla Watch " APP_VERSION " by Lector";
   m.empty = "Wybierz kanały na stronie " + addr;
 
   // Ekran stanu zostaje do polaczenia z SUPLA (i jeszcze 2 s, zeby dalo sie je zauwazyc).

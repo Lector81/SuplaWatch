@@ -11,12 +11,20 @@ static void say(const char *t, bool ok) { printf("%s: %s\n", ok ? "ok  " : "BLAD
 void logf(const char *, ...) {}
 static std::map<std::string, std::string> web;      // adres -> cala odpowiedz HTTP
 static std::string resp, wrote, lastUrl, hostNow; static size_t rp; static uint16_t portNow;
-bool GroqTls::connect(const char *h, uint16_t p) { hostNow = h; portNow = p; resp.clear(); rp = 0; return true; }
+static int noNet = 0, cutAt = 0, cuts = 0; static bool ranges = true;
+bool GroqTls::connect(const char *h, uint16_t p) { if (noNet > 0) { noNet--; err_ = -101; return false; } hostNow = h; portNow = p; resp.clear(); rp = 0; return true; }
 bool GroqTls::write(const uint8_t *d, size_t n) { resp.append((const char *)d, n); return true; }
 bool GroqTls::flush() {
   std::string path = resp.substr(4, resp.find(" HTTP") - 4);
   lastUrl = hostNow + path;
+  size_t rg = resp.find("Range: bytes=");
+  long from = rg == std::string::npos ? 0 : atol(resp.c_str() + rg + 13);
   resp = web.count(lastUrl) ? web[lastUrl] : "HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\n\r\nnie";
+  if (resp.compare(9, 3, "200") == 0) {
+    size_t b = resp.find("\r\n\r\n") + 4;
+    if (from && ranges) { std::string body = resp.substr(b + from); resp = "HTTP/1.1 206 Partial Content\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body; }
+    if (cuts > 0 && resp.size() > (size_t)cutAt) { cuts--; resp.resize(cutAt); }
+  }
   return true;
 }
 int GroqTls::read(uint8_t *b, size_t n) { size_t k = std::min(std::min(n, resp.size() - rp), (size_t)(1 + rp % 977)); memcpy(b, resp.data() + rp, k); rp += k; return (int)k; }
@@ -56,6 +64,10 @@ int main(int, char **v) {
   check("<html>"); say("smieci zamiast opisu", state == UP_ERROR); check(std::string(5000, 'a')); say("za dlugi opis", state == UP_ERROR);
   auto inst = [&] { act = false; check(txt); updaterInstall(); updaterRun(true); };
   inst(); say("pobrano przez przekierowania, plik identyczny, restart", state == UP_DONE && wrote == fw && ended && restarts == 1 && percent == 100);
+  state = UP_IDLE; cutAt = 400000; cuts = 4; inst(); say("zerwane 4 razy: wznawia i sklada identyczny plik", state == UP_DONE && wrote == fw && cuts == 0);
+  state = UP_IDLE; ranges = false; cutAt = 900000; cuts = 1; inst(); say("serwer bez wznawiania: tez dobry plik", state == UP_DONE && wrote == fw); ranges = true;
+  state = UP_IDLE; noNet = 2; check(txt); say("sprawdzanie ponawia polaczenie", state == UP_AVAILABLE); cuts = 2; cutAt = 150; check(txt); say("urwany opis czytany od nowa", state == UP_AVAILABLE);
+  noNet = 99; check(txt); say("brak sieci: komunikat", state == UP_ERROR); printf("     %s\n", updaterMessage().c_str()); noNet = 0; restarts = 1;
   state = UP_IDLE; std::string f2 = fw; f2[fw.size() / 2] ^= 1; web[cdn] = ok(f2); inst(); say("podmieniony plik nie zostaje uruchomiony", state == UP_ERROR && !ended && !act && restarts == 1);
   web[cdn] = ok(fw).substr(0, fw.size() / 2); inst(); say("przerwane pobieranie", state == UP_ERROR && !ended && !act);
   web[cdn] = ok(fw + "xx"); inst(); say("plik dluzszy niz w opisie", state == UP_ERROR && !ended);
