@@ -803,6 +803,8 @@ void uiRender(const UiModel &m) {
 
 bool uiTick(bool down, int x, int y, UiAction &out) {
   if (updPct >= 0) return false;
+  // Pobieranie uruchomione ze strony WWW: ekran tez pokazuje postep, takze gdy byl przygaszony
+  if (!updOpen && (updaterState() == UP_DOWNLOADING || updaterState() == UP_DONE)) uiShowUpdate(true);
   uint32_t now = millis();
   static int level = -1;
   bool pass = dimmer.touch(down, now);

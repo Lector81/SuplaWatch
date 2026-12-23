@@ -77,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.8 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.9 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -164,6 +164,10 @@ int main() {
     uiShowUpdate(true); run(50); tap(120, 210); say("Aktualizuj", uins == 1 && uchk == 1); ust = UP_DOWNLOADING; upct = 42; urev++; run(50); save("a_pobieram.ppm");
     run(90000); say("podczas pobierania strona zostaje", uiUpdateOpen()); ust = UP_DONE; upct = 100; urev++; run(50); save("a_gotowe.ppm");
     ust = UP_IDLE; urev++; run(61000); uiRender(m); run(100); say("po minucie bezczynnosci wraca", !uiUpdateOpen() && same());
+    // aktualizacja uruchomiona ze strony WWW, przygaszony ekran z rozwinietym stanem polaczenia
+    pullDown(); run(200000); ust = UP_DOWNLOADING; upct = 7; urev++; run(50); say("aktualizacja ze strony: ekran sam pokazuje postep", uiUpdateOpen() && !same()); save("a_ze_strony.ppm");
+    ust = UP_ERROR; urev++; run(1000); say("po bledzie komunikat zostaje na ekranie", uiUpdateOpen()); run(61000); uiRender(m); run(100); say("potem wraca do listy", !uiUpdateOpen() && same());
+    ust = UP_CHECKING; urev++; run(1000); say("samo sprawdzanie ze strony nie zaslania ekranu", !uiUpdateOpen()); ust = UP_IDLE; urev++;
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");
