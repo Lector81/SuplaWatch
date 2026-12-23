@@ -1,12 +1,10 @@
 #pragma once
 #include <Arduino.h>
 
-// Komunikaty glosowe: pliki MP3 z karty SD (zapas: te same komunikaty wkompilowane w firmware, src/clips.cpp),
-// odtwarzane przez kodek ES8311 i wzmacniacz na plytce.
+// Komunikaty glosowe z syntezy mowy (tts.cpp) i sygnaly, odtwarzane przez kodek ES8311 i wzmacniacz na plytce.
 void audioPreInit();                    // wywolac PRZED uiBegin(): karta SD i wyswietlacz dziela magistrale SPI
 void audioBegin();                      // montuje karte SD i uruchamia zadanie odtwarzania
-void audioPlay(const char *clipName);   // np. "wjazdowa_otwarta" -> /wjazdowa_otwarta.mp3 (kolejkowane, nie blokuje)
-void audioSay(const char *text, const char *clip);  // zdanie z syntezy mowy; clip = zapasowy plik MP3 albo ""
+void audioSay(const char *text);        // zdanie z syntezy mowy (kolejkowane, nie blokuje)
 void audioPrepare(const char *text);    // pobiera zdanie na zapas, nic nie odtwarza
 bool audioSdReady();                    // karta SD zamontowana (w razie potrzeby montuje); tylko z zadania dzwieku
 bool audioHistory(uint32_t channelId, int days);   // pobranie historii temperatury w tym samym zadaniu (jedno TLS naraz)

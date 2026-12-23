@@ -1,7 +1,7 @@
 #include <Arduino.h>
 // Supla Watch - panel dotykowy i glosowy SUPLA dla Waveshare ESP32-C6-Touch-LCD-1.83
 // - lista wybranych kanalow SUPLA ze stanem na zywo, przytrzymanie palca steruje kanalem
-// - komendy glosowe, komunikaty MP3 przy zmianie stanu bram
+// - komendy glosowe, mowione komunikaty przy zmianie stanu kanalow
 // - konfiguracja przez strone WWW (nic nie jest wpisane na stale)
 
 #include <WiFi.h>
@@ -124,19 +124,6 @@ static String speechText(int i, const SuplaUsed &u, ChanEvent prev, ChanEvent no
 }
 static String sentText(const SuplaUsed &u) { return String(u.name) + ": wysłano polecenie."; }
 
-// Zapas na wypadek braku syntezy mowy: komunikaty MP3 z karty lub firmware, gdy na liscie jest jedna brama danego rodzaju
-static String clipFor(const SuplaUsed &u, ChanEvent prev, ChanEvent now) {
-  if (u.kind != CK_GATE) return "";
-  int same = 0;
-  for (int i = 0; i < cfg.chCount; i++) {
-    SuplaUsed o;
-    if (suplaUsedGet(i, o) && o.func == u.func) same++;
-  }
-  if (same != 1) return "";
-  const char *what = now == CE_ON ? "otwarta" : now == CE_OFF ? "zamknieta" : prev == CE_OFF ? "otwiera_sie" : "zamyka_sie";
-  return String(u.func == 20 ? "wjazdowa_" : "garazowa_") + what;
-}
-
 // Pobiera na zapas zdania, ktorych jeszcze nie ma w pamieci - po jednym, gdy panel nic nie mowi
 static void prepareSpeech() {
   static int next = 0;
@@ -178,7 +165,7 @@ static void notifyChanges() {
         if (u.kind == CK_GATE || u.kind == CK_LOCK) setNotice(String(u.name) + ": " + u.state);
         if (cfg.ch[i].announce) {
           String t = speechText(i, u, last[i], e);
-          if (t.length()) audioSay(t.c_str(), clipFor(u, last[i], e).c_str());
+          if (t.length()) audioSay(t.c_str());
         }
       }
       last[i] = e;
@@ -188,7 +175,7 @@ static void notifyChanges() {
   uint32_t sent = suplaTakeSent();
   for (int i = 0; sent && i < cfg.chCount; i++) {
     SuplaUsed u;
-    if ((sent >> i & 1) && cfg.ch[i].announce && suplaUsedGet(i, u)) audioSay(sentText(u).c_str(), "");
+    if ((sent >> i & 1) && cfg.ch[i].announce && suplaUsedGet(i, u)) audioSay(sentText(u).c_str());
   }
 
   // utrata polaczenia: komunikat przy kazdej nowej przyczynie (potem i tak wraca ekran stanu)

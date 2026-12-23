@@ -126,36 +126,14 @@ Usługę wybierasz na stronie **Głos**:
 - **ElevenLabs** - klucz API i ID głosu z elevenlabs.io.
 
 Każde zdanie jest pobierane raz i potem działa bez internetu. Miejsce zapisu wybierasz na stronie „Głos”: **pamięć urządzenia** (ok. 1,3 MB, po zapełnieniu
-czyszczona) albo **karta SD** (folder `/tts`, nazwy jak `Brama_wjazdowa_zostala_otwarta_1a2b3c4d.mp3`, nigdy nie czyszczony). Pliki na karcie można podmienić własnymi
-MP3 o tej samej nazwie, do 96 KB. Gdy karta zawiedzie, panel zapisuje w pamięci urządzenia. Brakujące zdania panel pobiera sam po starcie.
+czyszczona) albo **karta SD** (folder `/tts`, nazwy jak `Brama_wjazdowa_zostala_otwarta_1a2b3c4d.mp3`, nigdy nie czyszczony).
+Gdy karta zawiedzie, panel zapisuje w pamięci urządzenia. Brakujące zdania panel pobiera sam po starcie.
 Do usługi trafiają nazwy kanałów i treść komunikatów. Certyfikat serwera nie jest weryfikowany, więc podstawiony serwer mógłby przechwycić klucz.
 
-Bez syntezy mowy (albo gdy usługa nie działa) bramy mówią gotowymi plikami MP3 opisanymi niżej, o ile na liście jest jedna brama danego rodzaju.
+Bez syntezy mowy panel nie mówi, tylko odtwarza krótkie sygnały po komendach głosowych.
 
-## Gotowe komunikaty MP3
-
-
-Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta: **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest obsługiwana przez FatFs w ESP32).
-Pliki w katalogu głównym (obsługiwane są też foldery `/komunikaty`, `/mp3`, `/audio`): `wjazdowa_otwarta.mp3`,
-`wjazdowa_zamknieta.mp3`, `wjazdowa_otwiera_sie.mp3`, `wjazdowa_zamyka_sie.mp3` oraz te same z przedrostkiem `garazowa_`.
-Literówka `wjazdowa_zmknieta.mp3` też jest rozpoznawana. Pliki `*_czesciowo_otwarta.mp3` nie są używane.
-
-Zapas: te same komunikaty są wkompilowane w firmware (`src/clips.cpp`). Gdy karty lub pliku brak, panel odtwarza wersję z firmware.
-
-| Zmiana stanu | Odtwarzany komunikat |
-|---|---|
-| zamknięta → otwarta | `otwarta` |
-| otwarta → zamknięta | `zamknieta` |
-| zamknięta → częściowo otwarta | `otwiera_sie` |
-| częściowo otwarta → otwarta | `otwarta` |
-| otwarta → częściowo otwarta | `zamyka_sie` |
-| częściowo otwarta → zamknięta | `zamknieta` |
-
-Komunikaty włączasz suwakiem przy kanale, a głośność na stronie „Ekran i dźwięk”. Stan karty i wynik
-ostatniego odtwarzania widać na stronie i w `/log`. Dowolna częstotliwość próbkowania MP3 (8-48 kHz, mono lub stereo)
-jest obsługiwana, a plik może mieć do 160 KB (wczytywany w całości do pamięci). Przy pierwszym uruchomieniu bez dźwięku
-sprawdź w `/log`, czy karta się zamontowała.
-
+Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta SD (opcjonalna): **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest
+obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w `/log` widać też stan karty i wynik ostatniego odtwarzania.
 
 ## Ograniczenia
 

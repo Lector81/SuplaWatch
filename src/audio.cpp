@@ -1,5 +1,4 @@
 #include "audio.h"
-#include "clips.h"
 #include "config.h"
 #include "eventlog.h"
 #include "mp3_decode.h"
@@ -19,7 +18,6 @@ static const int SD_SCK = 1, SD_MISO = 16, SD_MOSI = 2, SD_CS = 17;   // SCK i M
 static const int I2C_SDA = 7, I2C_SCL = 8;
 static const int I2S_MCK = 19, I2S_BCK = 20, I2S_LRCK = 22, I2S_DOUT = 23, I2S_DIN = 21;
 static const int PA_CTRL = 0;                                         // HIGH = wzmacniacz wlaczony
-static const size_t MAX_FILE_BYTES = 160 * 1024;
 
 static I2SClass i2s;
 static es8311_handle_t es = nullptr;
@@ -31,7 +29,7 @@ static SemaphoreHandle_t statMux = nullptr;
 static String lastPlayed = "-";
 static String lastError = "";
 
-struct Req { char kind; char name[48]; char text[136]; };   // kind: 0 = plik / polecenie, 'S' = powiedz, 'P' = pobierz na zapas
+struct Req { char kind; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas
 
 static bool mountSd();
 
@@ -209,94 +207,12 @@ bool audioReadMic16k(int16_t *mono512) {
 // Prawda w trakcie odtwarzania komunikatu i krotko po nim (mikrofon slyszy wtedy glosnik)
 bool audioBusy() { return playing || millis() < quietUntilMs; }
 
-// Szuka pliku w katalogu glownym i kilku typowych folderach; toleruje literowke "zmknieta" w nazwie
-static bool resolvePath(const char *base, String &path) {
-  static const char *dirs[] = {"/", "/komunikaty/", "/mp3/", "/audio/"};
-  String names[2] = {String(base), String(base)};
-  int n = 1;
-  int pos = names[1].indexOf("zamknieta");
-  if (pos >= 0) {
-    names[1] = names[1].substring(0, pos) + "zmknieta" + names[1].substring(pos + 9);
-    n = 2;
-  }
-  for (const char *d : dirs)
-    for (int i = 0; i < n; i++) {
-      String p = String(d) + names[i] + ".mp3";
-      if (SD.exists(p)) { path = p; return true; }
-    }
-  return false;
-}
-
-// Wczytuje plik z karty do pamieci (malloc). Zwraca nullptr, gdy karty/pliku nie ma.
-static uint8_t *loadFromSd(const char *base, size_t &size, String &path) {
-  if (!mountSd()) { lastError = "brak karty SD"; return nullptr; }
-  if (!resolvePath(base, path)) { lastError = String("na karcie nie ma pliku ") + base + ".mp3"; return nullptr; }
-  File f = SD.open(path);
-  size = f ? f.size() : 0;
-  if (!f || size == 0 || size > MAX_FILE_BYTES) {
-    lastError = "plik pusty lub za duzy: " + path;
-    if (f) f.close();
-    return nullptr;
-  }
-  uint8_t *buf = (uint8_t *)malloc(size);
-  if (!buf) { f.close(); lastError = "brak pamieci"; return nullptr; }
-  size_t got = f.read(buf, size);   // caly plik do pamieci: karta nie jest potem uzywana podczas gry (wspolna magistrala z ekranem)
-  f.close();
-  if (got != size) { free(buf); lastError = "blad odczytu karty: " + path; return nullptr; }
-  return buf;
-}
-
-static const uint8_t *findEmbedded(const char *base, size_t &size) {
-  for (int i = 0; i < kClipCount; i++)
-    if (strcmp(kClips[i].name, base) == 0) { size = kClips[i].size; return kClips[i].data; }
-  return nullptr;
-}
-
 static long decodeAndPlay(const uint8_t *data, size_t size, bool &started) {
   PlayCtx ctx = {false};
   Mp3Sink sink = {onFormat, onPcm, &ctx};
   long samples = mp3DecodeBuffer(data, size, sink);
   started = ctx.started;
   return samples;
-}
-
-static void playClip(const char *base) {
-  playing = true;                 // glos zwalnia wtedy pamiec polaczenia z Groq (decoder MP3 potrzebuje kilkudziesieciu KB)
-  for (int i = 0; i < 125 && voiceHoldsMemory(); i++) delay(20);   // czekaj (maks. 2,5 s), az glos odda pamiec (takze gdy akurat laczy sie z Groq)
-  size_t size = 0;
-  String path;
-  uint32_t t0 = millis();
-  bool started = false;
-  long samples = -1;
-  uint8_t *buf = loadFromSd(base, size, path);
-  String sdErr = lastError;
-  if (buf) {
-    samples = decodeAndPlay(buf, size, started);
-    free(buf);
-    if (samples <= 0 && !started) {
-      logf("audio: %s z karty nie gra (%s, wolna pamiec %u) - uzywam komunikatu z firmware", path.c_str(), lastError.c_str(), (unsigned)ESP.getFreeHeap());
-      buf = nullptr;
-    }
-  }
-  if (samples <= 0 && !started) {
-    size_t es_ = 0;
-    const uint8_t *d = findEmbedded(base, es_);
-    if (!d) { logf("audio: %s - brak na karcie i w firmware (%s)", base, sdErr.c_str()); playing = false; quietUntilMs = millis() + 300; return; }
-    if (!buf) logf("audio: %s - uzywam komunikatu z firmware (%s)", base, sdErr.c_str());
-    path = String("(firmware) ") + base;
-    samples = decodeAndPlay(d, es_, started);
-  }
-  if (started) {
-    writeSilence(150);
-    digitalWrite(PA_CTRL, LOW);
-  }
-  playing = false;
-  quietUntilMs = millis() + 900;
-  xSemaphoreTake(statMux, portMAX_DELAY);
-  if (samples > 0) { lastPlayed = path; lastError = ""; }
-  else lastError = "nie udalo sie zdekodowac " + path + " (wolna pamiec " + String((unsigned)ESP.getFreeHeap()) + ")";
-  xSemaphoreGive(statMux);
-  logf("audio: %s -> %ld probek, %lu ms", path.c_str(), samples, (unsigned long)(millis() - t0));
 }
 
 bool audioSdReady() { return mountSd(); }
@@ -334,8 +250,7 @@ static void playSpeech(const Req &r) {
   uint8_t *b = ttsReady() ? ttsLoad(r.text, size) : nullptr;   // moze byc na drugim nosniku, nawet gdy pobranie sie nie udalo
   if (!b) {
     playing = false;
-    if (r.name[0]) playClip(r.name);
-    else logf("audio: nie powiedziano: %s", r.text);
+    logf("audio: nie powiedziano: %s", r.text);
     return;
   }
   bool started = false;
@@ -403,8 +318,6 @@ static void audioTask(void *) {
         lastMountTry = 0;
         ttsSdReset();
         mountSd();
-      } else {
-        playClip(r.name);
       }
     }
   }
@@ -432,23 +345,15 @@ void audioRemount() {
   xQueueSend(q, &r, 0);
 }
 
-void audioPlay(const char *clipName) {
-  if (!q || !cfg.soundOn) return;
-  Req r = {};
-  snprintf(r.name, sizeof(r.name), "%s", clipName);
-  if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam %s", clipName);
-}
-
-static void speech(char kind, const char *text, const char *clip) {
+static void speech(char kind, const char *text) {
   if (!q || !cfg.soundOn || !text[0]) return;
   Req r = {};
   r.kind = kind;
   snprintf(r.text, sizeof(r.text), "%s", text);
-  snprintf(r.name, sizeof(r.name), "%s", clip);
   if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam: %s", text);
 }
-void audioSay(const char *text, const char *clip) { speech('S', text, clip); }
-void audioPrepare(const char *text) { speech('P', text, ""); }
+void audioSay(const char *text) { speech('S', text); }
+void audioPrepare(const char *text) { speech('P', text); }
 bool audioHistory(uint32_t id, int days) {
   if (!q) return false;
   Req r = {};
@@ -467,7 +372,7 @@ bool audioUpdate(bool install) {
 bool audioIdle() { return q && uxQueueMessagesWaiting(q) == 0 && !audioBusy(); }
 
 String audioStatus() {
-  String s = sdOk ? "karta SD: ok (" + mountInfo + ")" : "karta SD: nie zamontowana (" + mountInfo + "), uzywam komunikatow z firmware";
+  String s = sdOk ? "karta SD: ok (" + mountInfo + ")" : "karta SD: nie zamontowana (" + mountInfo + ")";
   if (!cfg.soundOn) s += ", dzwiek wylaczony";
   xSemaphoreTake(statMux, portMAX_DELAY);
   s += ", ostatni: " + lastPlayed;

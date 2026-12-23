@@ -77,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.6 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.7 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;

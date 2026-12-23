@@ -405,7 +405,7 @@ static void handleChannels() {
   savedNote();
   int n = suplaChannelCount();
   out("<p class=m>Zaznacz kanały, które mają być na ekranie panelu (maksymalnie " + String(MAX_USED) + "). Wybrano: <b id=cnt>" + String(cfg.chCount) + "</b>. Puste pole komendy = komenda wyłączona.</p>");
-  if (!ttsReady()) out("<p class=m>Mówione komunikaty wymagają syntezy mowy - ustaw ją na stronie <a href=/glos>Głos</a>. Bez niej mówią tylko bramy, z gotowych plików MP3.</p>");
+  if (!ttsReady()) out("<p class=m>Mówione komunikaty wymagają syntezy mowy - ustaw ją na stronie <a href=/glos>Głos</a>.</p>");
   if (!n) out("<div class=e>Lista kanałów pojawi się po połączeniu z SUPLA. Teraz widać tylko kanały wybrane wcześniej.</div>");
   if (n >= suplaChannelMax()) out("<div class=e>Panel pamięta najwyżej " + String(suplaChannelMax()) + " kanałów. Jeśli któregoś brakuje, ogranicz w SUPLA Cloud lokalizacje przypisane do identyfikatora dostępu panelu.</div>");
   out("<form method=post action=/save onsubmit='return ok()'><input type=hidden name=sec value=ch>");
@@ -514,7 +514,7 @@ static void handleVoice() {
   field("ID głosu", "elvoice", cfg.elVoice, "maxlength=40 autocapitalize=off");
   out("</div><div id=t0><label for=ttssd>Gdzie zapisywać nagrania</label><select id=ttssd name=ttssd>");
   out(String("<option value=0>pamięć urządzenia</option><option value=1") + (cfg.ttsSd ? " selected" : "") + ">karta SD (folder tts)</option></select>"
-      "<p class=m>Gdy karty nie ma albo nie da się na niej zapisać, panel użyje pamięci urządzenia. Pliki na karcie możesz podmienić własnymi MP3 o tej samej nazwie (do 96 KB).</p>");
+      "<p class=m>Gdy karty nie ma albo nie da się na niej zapisać, panel użyje pamięci urządzenia.</p>");
   out("</div><p class=m>Każde zdanie panel pobiera raz i zapisuje w pamięci, więc potem mówi także bez internetu. Do usługi trafiają nazwy kanałów i treść komunikatów. "
       "Komunikaty włączasz suwakiem przy <a href=/kanaly>kanale</a>.</p></div>");
   saveBtns();
@@ -586,7 +586,7 @@ static void handleScreen() {
   out("</div>");
   saveBtns();
   out("<div class=c><h2>Sprawdzenie dźwięku</h2><p class=m>" + esc(audioStatus()) + "</p><form method=post action=/sound style='display:flex;gap:8px;flex-wrap:wrap'>"
-      "<button class=g name=c value=play>Odtwórz komunikat</button><button class=g name=c value=sd>Zamontuj kartę SD ponownie</button></form></div>");
+      "<button class=g name=c value=play>Odtwórz sygnał</button><button class=g name=c value=sd>Zamontuj kartę SD ponownie</button></form></div>");
   pageEnd();
 }
 
@@ -604,12 +604,12 @@ static void saveScreen() {
 static void handleSound() {
   if (!authOK()) return;
   if (server.arg("c") == "tts") {
-    audioSay("Synteza mowy działa. Tak będą brzmiały komunikaty panelu.", "");
+    audioSay("Synteza mowy działa. Tak będą brzmiały komunikaty panelu.");
     redirect("/glos");
     return;
   }
   if (server.arg("c") == "sd") audioRemount();
-  else audioPlay("wjazdowa_otwarta");
+  else audioBeep(1200);
   redirect("/ekran");
 }
 

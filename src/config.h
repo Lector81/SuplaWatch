@@ -26,7 +26,7 @@ struct Config {
   uint8_t authKey[16] = {0};
   UsedChannel ch[MAX_USED];   // kanaly wybrane na stronie, w kolejnosci wyswietlania
   uint8_t chCount = 0;
-  bool soundOn = true;      // komunikaty glosowe z karty SD
+  bool soundOn = true;      // komunikaty glosowe i sygnaly
   uint8_t volume = 70;      // glosnosc 0-100
   // "Otworz obie bramy": pierwsza od razu, druga po opoznieniu (0 = jednoczesnie)
   uint32_t bothFirst = 0, bothSecond = 0;   // ID kanalow (0 = funkcja wylaczona)
