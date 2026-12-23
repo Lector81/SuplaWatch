@@ -22,10 +22,12 @@
 #include "voice.h"
 
 static const int BOOT_BTN = 9;                       // wcisniety = stan niski
-static const uint32_t PASS_RESET_MS = 10000;         // przytrzymanie BOOT usuwajace haslo do strony
+static const uint32_t PASS_RESET_MS = 10000;         // przytrzymanie BOOT odblokowujace nadanie nowego hasla
+static const uint32_t ERASE_MS = 20000;              // przytrzymanie BOOT kasujace wszystko
 
 static bool apMode = false;
 static bool everConnected = false;                   // od startu bylo juz polaczenie z SUPLA
+static bool eraseNow = false;
 static uint32_t bootDownAt = 0;                      // 0 = klawisz puszczony
 
 static String clockText() {
@@ -198,26 +200,40 @@ static void notifyChanges() {
   }
 }
 
-// BOOT: krotko = strona aktualizacji (ponownie = powrot), 10 s = usuniecie hasla do strony
+// BOOT: krotko = strona aktualizacji (ponownie = powrot), 10 s = odblokowanie zmiany hasla do strony (webAllowReset),
+// 20 s = skasowanie wszystkich ustawien
+static uint32_t resetShownAt = 0;                    // kiedy puszczono klawisz po odblokowaniu zmiany hasla
+static bool passUnlocked = false;
+
+static void factoryReset() {
+  logf("ustawienia skasowane klawiszem BOOT");
+  configErase();
+  storageErase();
+  delay(1500);
+  ESP.restart();
+}
+
 static void bootButton() {
   static uint32_t lastEdge = 0;
   static bool wasOpen = false;
   bool down = digitalRead(BOOT_BTN) == LOW;
   if (down == (bootDownAt != 0) || millis() - lastEdge < 40) {
-    if (bootDownAt > 1 && millis() - bootDownAt >= PASS_RESET_MS) {
-      configClearWebPass();
-      logf("haslo do strony usuniete klawiszem BOOT");
-      bootDownAt = 1;   // wykonane, czekaj na puszczenie klawisza
-    }
+    if (!bootDownAt || otaActive()) return;          // w trakcie aktualizacji niczego nie kasuj
+    uint32_t held = millis() - bootDownAt;
+    if (!passUnlocked && held >= PASS_RESET_MS && cfg.webKey.length()) { passUnlocked = true; webAllowReset(); }
+    if (held >= ERASE_MS) { eraseNow = true; render(); factoryReset(); }
     return;
   }
   lastEdge = millis();
   if (down) {
-    bootDownAt = millis() | 2;
-    wasOpen = uiUpdateOpen();
+    bootDownAt = millis() | 1;
+    wasOpen = uiUpdateOpen() && !resetShownAt;
+    resetShownAt = 0;
+    passUnlocked = false;
     uiShowUpdate(true);
   } else {
-    if (wasOpen && bootDownAt != 1 && millis() - bootDownAt < 1500) uiShowUpdate(false);
+    if (passUnlocked) resetShownAt = millis() | 1;
+    else if (wasOpen && millis() - bootDownAt < 1500) uiShowUpdate(false);
     bootDownAt = 0;
   }
 }
@@ -247,10 +263,28 @@ static void render() {
                : suplaStatus.link == SL_NO_CONFIG && wifi ? String("wpisz dane SUPLA na stronie") : wifi ? String("łączenie...") : String("czeka na Wi-Fi");
     m.rows[2] = {"SERWER SUPLA", srv, wifi ? m.linkColor : (uint16_t)C_GREY};
   }
-  if (bootDownAt == 1) m.hint = "Hasło do strony usunięte";
-  else if (bootDownAt && millis() - bootDownAt > 2000)
-    m.hint = "Trzymaj " + String((PASS_RESET_MS - min(millis() - bootDownAt, PASS_RESET_MS)) / 1000 + 1) + " s, aby usunąć hasło";
-  else m.hint = "Supla Watch " APP_VERSION " by Lector";
+  uint32_t held = bootDownAt && !otaActive() ? millis() - bootDownAt : 0;
+  if (eraseNow) {
+    m.holdDanger = true;
+    m.holdTitle = "Kasuję ustawienia";
+    m.holdText = "Panel uruchomi się ponownie jak nowy.";
+  } else if (held >= PASS_RESET_MS) {
+    m.holdDanger = true;
+    m.holdTitle = passUnlocked ? "Puść klawisz!" : "Uwaga!";
+    m.holdLeft = (ERASE_MS - min(held, ERASE_MS)) / 1000 + 1;
+    m.holdText = String(passUnlocked ? "Zmiana hasła jest odblokowana. " : "") + "Dalsze trzymanie skasuje WSZYSTKIE ustawienia panelu.";
+  } else if (held > 2000 && cfg.webKey.length()) {
+    m.holdTitle = "Nowe hasło do strony";
+    m.holdLeft = (PASS_RESET_MS - held) / 1000 + 1;
+    m.holdText = "Trzymaj, aby odblokować nadanie nowego hasła.";
+  } else if (resetShownAt) {
+    if (millis() - resetShownAt > 40000) { resetShownAt = 0; uiShowUpdate(false); }
+    else {
+      m.holdTitle = "Nowe hasło do strony";
+      m.holdText = "W ciągu 15 minut otwórz " + addr + " i przygotuj numer oraz hasło identyfikatora dostępu z SUPLA Cloud.";
+    }
+  }
+  m.hint = "Supla Watch " APP_VERSION " by Lector";
   m.empty = "Wybierz kanały na stronie " + addr;
 
   // Ekran stanu zostaje do polaczenia z SUPLA (i jeszcze 2 s, zeby dalo sie je zauwazyc).

@@ -98,6 +98,15 @@ static void srvCall(void *s, unsigned _supla_int_t, unsigned _supla_int_t, void 
       srpc_cs_async_oauth_token_request_result(s, &t);
       break;
     }
+    case SUPLA_CS_CALL_GET_CHANNEL_VALUE_WITH_AUTH: {      // jak supla-server: konto rozpoznawane po identyfikatorze, kanal musi do niego nalezec
+      TCS_GetChannelValueWithAuth *q = rd.data.cs_get_value_with_auth;
+      TSC_GetChannelValueResult r; memset(&r, 0, sizeof(r));
+      r.ChannelId = q->ChannelId;
+      bool mine = q->Auth.AccessID == 77 && !strcmp(q->Auth.AccessIDpwd, "abcd1234"), other = q->Auth.AccessID == 88 && !strcmp(q->Auth.AccessIDpwd, "obce");
+      r.ResultCode = q->Auth.Email[0] || !(mine || other) ? SUPLA_RESULTCODE_BAD_CREDENTIALS : other ? SUPLA_RESULTCODE_SUBJECT_NOT_FOUND : q->ChannelId == 101 ? SUPLA_RESULTCODE_TRUE : SUPLA_RESULTCODE_CHANNEL_IS_OFFLINE;
+      srpc_sc_async_get_channel_value_result(s, &r);
+      break;
+    }
     case SUPLA_CS_CALL_GET_NEXT: getNextCount++; break;
     case SUPLA_CS_CALL_EXECUTE_ACTION: {
       lastAction = rd.data.cs_action->ActionId; lastSubject = rd.data.cs_action->SubjectId;
@@ -221,6 +230,13 @@ int main() {
   pump(c3);
   printf("starszy serwer: stan=%d kanalow=%d\n", c3.state(), c3.channelCount());
   assert(c3.state() == SP_REGISTERED && c3.channelCount() == 5);
+  // sprawdzenie identyfikatora dostepu (reset hasla do strony)
+  srpc_free(srv); c3.end(); c2s.q.clear(); s2c.q.clear(); serverVersion = 29; srv = srpc_init(&sp2); srpc_set_proto_version(srv, 29);
+  auto ver = [&](int id, const char *pwd, int ch) { SuplaProto v; int before = regCount; assert(v.beginVerify(io, id, pwd, guid, key, "svr5.supla.org", ch)); pump(v); assert(v.verifyDone() && regCount == before); int r = suplaVerifyResult(v.verifyCode()); v.end(); return r; };
+  assert(ver(77, "abcd1234", 101) == SV_OK); assert(ver(77, "abcd1234", 102) == SV_OK);
+  assert(ver(77, "abcd123", 101) == SV_BAD); assert(ver(78, "abcd1234", 101) == SV_BAD); assert(ver(88, "obce", 101) == SV_OTHER_ACCOUNT);
+  assert(suplaVerifyResult(0) == SV_BAD && suplaVerifyResult(SUPLA_RESULTCODE_ACCESSID_DISABLED) == SV_DISABLED);
+  printf("identyfikator dostepu: dobre haslo, zle haslo, obce konto - ok\n");
   printf("WSZYSTKIE TESTY OK\n");
   return 0;
 }

@@ -23,6 +23,10 @@ struct UiModel {
   UiRow rows[3];
   String hint;           // dolna linia ekranu stanu
   String empty;          // tekst zamiast listy, gdy nie wybrano kanalow
+  // Przytrzymanie BOOT: ekran z odliczaniem zamiast strony aktualizacji (pusty tytul = brak)
+  String holdTitle, holdText;
+  int holdLeft = 0;      // sekundy, 0 = bez liczby
+  bool holdDanger = false;
 };
 
 void uiBegin();

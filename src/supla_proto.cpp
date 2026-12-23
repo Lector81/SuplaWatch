@@ -26,8 +26,7 @@ static void cbCall(void *srpc, unsigned _supla_int_t rrId, unsigned _supla_int_t
 SuplaProto::SuplaProto() { memset(ch_, 0, sizeof(ch_)); }
 SuplaProto::~SuplaProto() { end(); }
 
-bool SuplaProto::begin(const SuplaProtoIO &io, const char *email, const char *password, const uint8_t guid[16],
-                       const uint8_t authKey[16], const char *clientName, const char *serverName) {
+bool SuplaProto::start(const SuplaProtoIO &io) {
   end();
   io_ = io;
   nch_ = 0;
@@ -44,7 +43,41 @@ bool SuplaProto::begin(const SuplaProtoIO &io, const char *email, const char *pa
   srpc_ = srpc_init(&params);
   if (!srpc_) return false;
   srpc_set_proto_version(srpc_, version_);
+  return true;
+}
 
+SuplaVerify suplaVerifyResult(int code) {
+  switch (code) {
+    case SUPLA_RESULTCODE_TRUE:
+    case SUPLA_RESULTCODE_CHANNEL_IS_OFFLINE: return SV_OK;             // dane poprawne, a kanal nalezy do tego konta
+    case SUPLA_RESULTCODE_SUBJECT_NOT_FOUND: return SV_OTHER_ACCOUNT;   // haslo dobre, ale to inne konto
+    case SUPLA_RESULTCODE_ACCESSID_DISABLED:
+    case SUPLA_RESULTCODE_INACTIVE:
+    case SUPLA_RESULTCODE_CLIENT_DISABLED: return SV_DISABLED;
+    default: return SV_BAD;
+  }
+}
+
+bool SuplaProto::beginVerify(const SuplaProtoIO &io, int32_t accessId, const char *accessPwd, const uint8_t guid[16], const uint8_t authKey[16],
+                             const char *serverName, int32_t channelId) {
+  verifyDone_ = false;
+  verifyCode_ = 0;
+  verifyChannel_ = channelId;
+  if (!start(io)) return false;
+  TCS_GetChannelValueWithAuth q;
+  memset(&q, 0, sizeof(q));
+  q.ChannelId = channelId;
+  q.Auth.AccessID = accessId;                // pusty Email = serwer sprawdza identyfikator, a nie klucz panelu
+  snprintf(q.Auth.AccessIDpwd, sizeof(q.Auth.AccessIDpwd), "%s", accessPwd);
+  snprintf(q.Auth.ServerName, sizeof(q.Auth.ServerName), "%s", serverName ? serverName : "");
+  memcpy(q.Auth.GUID, guid, SUPLA_GUID_SIZE);
+  memcpy(q.Auth.AuthKey, authKey, SUPLA_AUTHKEY_SIZE);
+  return srpc_cs_async_get_channel_value_with_auth(srpc_, &q) != SUPLA_RESULT_FALSE;
+}
+
+bool SuplaProto::begin(const SuplaProtoIO &io, const char *email, const char *password, const uint8_t guid[16],
+                       const uint8_t authKey[16], const char *clientName, const char *serverName) {
+  if (!start(io)) return false;
   TCS_SuplaRegisterClient_D reg;
   memset(&reg, 0, sizeof(reg));
   snprintf(reg.Email, SUPLA_EMAIL_MAXSIZE, "%s", email ? email : "");
@@ -261,6 +294,13 @@ void SuplaProto::onCall() {
       }
       break;
     }
+
+    case SUPLA_SC_CALL_GET_CHANNEL_VALUE_RESULT:
+      if (rd.data.sc_get_value_result && rd.data.sc_get_value_result->ChannelId == verifyChannel_) {
+        verifyCode_ = rd.data.sc_get_value_result->ResultCode;
+        verifyDone_ = true;
+      }
+      break;
 
     case SUPLA_SC_CALL_OAUTH_TOKEN_REQUEST_RESULT: {
       TSC_OAuthTokenRequestResult *r = rd.data.sc_oauth_tokenrequest_result;

@@ -168,14 +168,6 @@ void configMarkSetupDone() {
   prefs.end();
 }
 
-void configClearWebPass() {
-  cfg.webKey = "";
-  prefs.begin("gatepanel", false);
-  prefs.putString("webkey", "");
-  prefs.putString("webpass", "");
-  prefs.end();
-}
-
 void configDropOldPass() {
   prefs.begin("gatepanel", false);
   if (prefs.getString("webpass", "").length()) prefs.putString("webpass", "");

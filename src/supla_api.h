@@ -1,4 +1,5 @@
 #pragma once
+#include "supla_proto.h"
 #include <Arduino.h>
 #include "announce.h"
 #include "channels.h"
@@ -60,4 +61,7 @@ void suplaConfigChanged();               // zmieniono wybrane kanaly
 // Token i adres SUPLA Cloud (czeka na odpowiedz serwera do 8 s). Nie wywolywac z zadania klienta SUPLA ani z loop().
 bool suplaCloudToken(String &token, String &host, uint16_t &port, String &err);
 void suplaCloudTokenDrop();              // token odrzucony - przy nastepnym uzyciu popros o nowy
+// Sprawdzenie identyfikatora dostepu w SUPLA (reset hasla do strony). Trwa kilka sekund; zadanie klienta na ten czas rozlacza sie z serwerem.
+bool suplaVerifyStart(int accessId, const String &password);
+SuplaVerify suplaVerifyState();
 bool suplaBothReady();                   // skonfigurowano "otworz obie bramy"

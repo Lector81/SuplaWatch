@@ -34,6 +34,12 @@ class SuplaProto {
   // Rozpoczyna sesje: tworzy srpc i wysyla rejestracje klienta.
   bool begin(const SuplaProtoIO &io, const char *email, const char *password, const uint8_t guid[16],
              const uint8_t authKey[16], const char *clientName, const char *serverName);
+  // Zamiast rejestracji: pyta serwer, czy identyfikator dostepu i jego haslo sa poprawne i czy naleza do konta, na ktorym ten
+  // panel (GUID) widzi podany kanal. Niczego na koncie nie zmienia. Wynik: verifyDone() / verifyCode() (SUPLA_RESULTCODE_*).
+  bool beginVerify(const SuplaProtoIO &io, int32_t accessId, const char *accessPwd, const uint8_t guid[16], const uint8_t authKey[16],
+                   const char *serverName, int32_t channelId);
+  bool verifyDone() const { return verifyDone_; }
+  int verifyCode() const { return verifyCode_; }
   void end();
 
   // Wywolywac czesto. false = polaczenie trzeba zerwac i nawiazac od nowa.
@@ -78,8 +84,12 @@ class SuplaProto {
   int nch_ = 0;
   char token_[257] = "";
   uint32_t tokenLife_ = 0, tokenSeq_ = 0;
+  bool verifyDone_ = false;
+  int verifyCode_ = 0;
+  int32_t verifyChannel_ = 0;
   int version_ = 29;   // wersja protokolu; starszy serwer odrzuca ja i podaje swoja, wtedy laczymy sie ponownie z nizsza
 
+  bool start(const SuplaProtoIO &io);
   bool sendAction(int32_t channelId, int actionId, const void *param, int size);
 
   template <typename Pack> void takePack(Pack &p);
@@ -88,5 +98,8 @@ class SuplaProto {
 };
 
 enum { SP_ACTION_OPEN = 10, SP_ACTION_CLOSE = 20, SP_ACTION_OPEN_CLOSE = 90, SP_ACTION_STEP_BY_STEP = 160 };  // = ACTION_* z proto.h
+
+enum SuplaVerify : uint8_t { SV_IDLE = 0, SV_BUSY, SV_OK, SV_BAD, SV_OTHER_ACCOUNT, SV_DISABLED, SV_NET };
+SuplaVerify suplaVerifyResult(int code);     // kod serwera -> wynik sprawdzenia identyfikatora
 
 const char *suplaProtoResultText(int code);  // opis kodu rejestracji po polsku (bez znakow diakrytycznych)

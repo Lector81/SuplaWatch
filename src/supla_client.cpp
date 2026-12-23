@@ -305,9 +305,58 @@ static String cleanHost() {
   return s;
 }
 
+// ---- sprawdzenie identyfikatora dostepu (reset hasla do strony) ----
+static volatile bool verifyWanted = false;
+static volatile SuplaVerify verifyState = SV_IDLE;
+static int verifyId = 0;
+static String verifyPwd;
+
+SuplaVerify suplaVerifyState() { return verifyState; }
+
+bool suplaVerifyStart(int accessId, const String &password) {
+  if (verifyState == SV_BUSY || accessId <= 0 || !password.length() || !configHasSupla()) return false;
+  verifyId = accessId;
+  verifyPwd = password;
+  verifyState = SV_BUSY;
+  verifyWanted = true;
+  return true;
+}
+
+// Kanal, ktory ten panel na pewno widzi: po nim serwer rozpoznaje wlasciwe konto
+static int32_t knownChannel() {
+  xSemaphoreTake(mux, portMAX_DELAY);
+  int32_t id = snapCount ? snap[0].id : 0;
+  xSemaphoreGive(mux);
+  CfgLock lock;
+  return id ? id : cfg.chCount ? (int32_t)cfg.ch[0].id : 0;
+}
+
+static SuplaVerify verifyNow() {
+  int32_t ch = knownChannel();
+  if (!ch || WiFi.status() != WL_CONNECTED) return SV_NET;
+  String host = cleanHost();
+  for (int attempt = 0; attempt < 2; attempt++) {       // druga proba po uzgodnieniu starszej wersji protokolu
+    tls.stop();
+    tls.setInsecure();
+    tls.setHandshakeTimeout(12);
+    if (!tls.connect(host.c_str(), SUPLA_PORT)) return SV_NET;
+    SuplaProtoIO io = {ioRead, ioWrite, nullptr};
+    bool sent = proto.beginVerify(io, verifyId, verifyPwd.c_str(), cfg.guid, cfg.authKey, host.c_str(), ch);
+    uint32_t t0 = millis();
+    while (sent && !proto.verifyDone() && proto.state() != SP_VERSION_ERROR && millis() - t0 < 15000 && proto.iterate()) vTaskDelay(pdMS_TO_TICKS(20));
+    bool done = proto.verifyDone(), version = proto.state() == SP_VERSION_ERROR;
+    int code = proto.verifyCode();
+    proto.end();
+    tls.stop();
+    if (done) { logf("SUPLA: sprawdzenie identyfikatora %d: kod %d", verifyId, code); return suplaVerifyResult(code); }
+    if (!version) break;
+  }
+  return SV_NET;
+}
+
 // czeka, w tym czasie odrzuca komendy (brak polaczenia)
 static void waitWithoutConnection(uint32_t ms, const char *why) {
-  for (uint32_t t = 0; t < ms; t += 200) {
+  for (uint32_t t = 0; t < ms && !verifyWanted; t += 200) {
     failQueuedCommands(why);
     vTaskDelay(pdMS_TO_TICKS(200));
   }
@@ -316,6 +365,12 @@ static void waitWithoutConnection(uint32_t ms, const char *why) {
 static void clientTask(void *) {
   uint32_t backoff = 3000;
   for (;;) {
+    if (verifyWanted) {
+      verifyWanted = false;
+      SuplaVerify v = verifyNow();
+      verifyPwd = "";
+      verifyState = v;
+    }
     if (!configHasSupla()) {
       setLink(SL_NO_CONFIG, 0, "wpisz serwer i e-mail konta SUPLA w konfiguracji");
       waitWithoutConnection(600, "brak konfiguracji");
@@ -361,6 +416,7 @@ static void clientTask(void *) {
 
     for (;;) {
       if (WiFi.status() != WL_CONNECTED) { endReason = "utracono Wi-Fi"; break; }
+      if (verifyWanted) break;
       if (!proto.iterate()) break;
 
       SuplaProtoState st = proto.state();
@@ -427,6 +483,7 @@ static void clientTask(void *) {
     secondPending = false;
     proto.end();
     tls.stop();
+    if (verifyWanted) { setLink(SL_CONNECTING, 0, "sprawdzanie identyfikatora dostępu"); continue; }
     logf("SUPLA: rozlaczono - %s", endReason.c_str());
     setLink(SL_ERROR, endCode, endReason);
     waitWithoutConnection(backoff, "brak połączenia z SUPLA");

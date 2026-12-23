@@ -93,7 +93,8 @@ Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania 
 - Sterowanie dotykiem można całkiem wyłączyć na stronie „Ekran i dźwięk”; podgląd i wykresy działają nadal.
 - **Przygaszanie:** domyślnie po 60 s. Pierwszy dotyk tylko rozjaśnia ekran.
 - **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zostaje, aż przesuniesz palcem od dołu do góry.
-- **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s usuwa hasło do strony. Nie trzymaj BOOT podczas włączania
+- **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s pozwala przez 15 minut nadać nowe hasło do strony,
+  po potwierdzeniu numerem i hasłem identyfikatora dostępu z SUPLA Cloud. Przytrzymanie 20 s kasuje **wszystkie** ustawienia. Nie trzymaj BOOT podczas włączania
   zasilania, bo płytka uruchomi się w trybie wgrywania.
 
 ## Sterowanie głosem

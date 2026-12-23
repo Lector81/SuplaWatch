@@ -77,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.3.1 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.4.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -163,6 +163,11 @@ int main() {
     for (int y = 235; y > 150; y -= 14) run(10, true, y); run(60); uiRender(m); run(100); say("gest w gore zamyka, nie instaluje", !uiUpdateOpen() && uins == 0 && same());
     uiShowUpdate(true); run(50); tap(120, 210); say("Aktualizuj", uins == 1 && uchk == 1); ust = UP_DOWNLOADING; upct = 42; urev++; run(50); save("a_pobieram.ppm");
     run(90000); say("podczas pobierania strona zostaje", uiUpdateOpen()); ust = UP_DONE; upct = 100; urev++; run(50); save("a_gotowe.ppm");
+    ust = UP_IDLE; urev++; m.holdTitle = "Nowe hasło do strony"; m.holdLeft = 6; m.holdText = "Trzymaj, aby odblokować nadanie nowego hasła."; uiRender(m); save("b_haslo.ppm");
+    m.holdDanger = true; m.holdTitle = "Puść klawisz!"; m.holdLeft = 8; m.holdText = "Zmiana hasła jest odblokowana. Dalsze trzymanie skasuje WSZYSTKIE ustawienia panelu."; uiRender(m); save("b_uwaga.ppm");
+    m.holdDanger = false; m.holdTitle = "Nowe hasło do strony"; m.holdLeft = 0; m.holdText = "W ciągu 15 minut otwórz http://192.168.100.123 i przygotuj numer oraz hasło identyfikatora dostępu z SUPLA Cloud."; uiRender(m); save("b_otworz.ppm");
+    { int k = uchk, n = uins; tap(120, 210); say("pod ekranem BOOT przycisk aktualizacji nie dziala", uchk == k && uins == n); }
+    m.holdTitle = ""; uiRender(m);
     ust = UP_IDLE; urev++; run(61000); uiRender(m); run(100); say("po minucie bezczynnosci wraca", !uiUpdateOpen() && same());
     // aktualizacja uruchomiona ze strony WWW, przygaszony ekran z rozwinietym stanem polaczenia
     pullDown(); run(200000); ust = UP_DOWNLOADING; upct = 7; urev++; run(50); say("aktualizacja ze strony: ekran sam pokazuje postep", uiUpdateOpen() && !same()); save("a_ze_strony.ppm");

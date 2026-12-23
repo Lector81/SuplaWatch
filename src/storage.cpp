@@ -10,3 +10,4 @@ void storageBegin() {
   else logf("pamiec plikow niedostepna");
 }
 bool storageReady() { return ok; }
+void storageErase() { if (ok) { ok = false; LittleFS.format(); } }

@@ -689,6 +689,7 @@ static bool updOpen = false, updBtnDown = false;
 static uint32_t updTouchAt = 0, updRev = 0;
 
 static const char *updButton() {       // napis na przycisku albo nullptr, gdy nie ma co nacisnac
+  if (cur.holdTitle.length()) return nullptr;      // ekran odliczania BOOT zaslania przycisk
   switch (updaterState()) {
     case UP_AVAILABLE: return "Aktualizuj";
     case UP_CHECKING: case UP_DOWNLOADING: case UP_DONE: return nullptr;
@@ -697,6 +698,16 @@ static const char *updButton() {       // napis na przycisku albo nullptr, gdy n
 }
 
 static void drawUpdPage() {
+  if (cur.holdTitle.length()) {
+    if (cur.holdDanger) fillRect(0, 0, W, 6, C_RED);
+    textC(40, kFontM, cur.holdDanger ? C_RED : C_WHITE, cur.holdTitle.c_str());
+    int y = 84;
+    if (cur.holdLeft > 0) { textC(94, kFontL, C_WHITE, (String(cur.holdLeft) + " s").c_str()); y = 134; }
+    String l[7];
+    int n = wrapLines(cur.holdText, 216, kFontM, l, 7);
+    for (int i = 0; i < n; i++) textC(y + i * 20, kFontM, cur.holdDanger ? C_WHITE : C_GREY, l[i].c_str());
+    return;
+  }
   textC(25, kFontM, C_WHITE, "Aktualizacja");
   textC(62, kFontS, C_GREY, "zainstalowana wersja");
   textC(90, kFontL, C_WHITE, APP_VERSION);
@@ -776,7 +787,7 @@ static bool sameRows(const UiModel &a, const UiModel &b) {
 
 void uiRender(const UiModel &m) {
   if (updPct >= 0) return;
-  bool hint = m.hint != cur.hint;
+  bool hint = m.hint != cur.hint || m.holdTitle != cur.holdTitle || m.holdText != cur.holdText || m.holdLeft != cur.holdLeft;
   if (updOpen) {           // strona aktualizacji zaslania wszystko, dane zapamietaj na pozniej
     cur = m;
     first = false;

@@ -62,6 +62,11 @@ static bool sameText(const String &a, const String &b) {   // porownanie w staly
   return d == 0;
 }
 
+static bool webKeyOk(const String &k) {     // sol i klucz z przegladarki: 96 cyfr szesnastkowych
+  uint8_t t[WEBKEY_LEN / 2];
+  return waUnhex(k.c_str(), t, sizeof(t));
+}
+
 static bool loggedIn() {
   if (!cfg.webKey.length()) return false;
   String ck = server.header("Cookie");
@@ -202,11 +207,29 @@ static void newPassFields(const char *title) {
   out("<label for=p1>Nowe hasło (co najmniej 8 znaków)</label><input id=p1 type=password autocomplete=new-password minlength=8 required>"
       "<label for=p2>Powtórz hasło</label><input id=p2 type=password autocomplete=new-password minlength=8 required><input type=hidden name=ws><input type=hidden name=wk>"
       "<noscript><p class=e>Włącz JavaScript, żeby ustawić hasło.</p></noscript>");
-  out("<p class=m>Zapomniane hasło usuniesz, przytrzymując klawisz BOOT na panelu przez 10 s.</p>"
+  out("<p class=m>Zapomniane hasło zmienisz po przytrzymaniu klawisza BOOT na panelu przez 10 s i potwierdzeniu danymi z SUPLA Cloud.</p>"
       "<script>");
   out(AUTH_JS);
   out("p1.oninput=p2.oninput=function(){p2.setCustomValidity(p1.value==p2.value?'':'Hasła nie są takie same')};"
       "p1.form.onsubmit=function(){this.ws.value=A.sol();this.wk.value=A.klucz(p1.value,this.ws.value," + String(WEBAUTH_ITER) + ")}</script></div>");
+}
+
+// ---------------- Nadanie nowego hasla ----------------
+// BOOT przytrzymany 10 s otwiera okno 15 minut. Nowe haslo zostaje przyjete dopiero, gdy serwer SUPLA potwierdzi, ze podano poprawny
+// identyfikator dostepu z konta, z ktorego korzysta panel. Do tego czasu dziala stare haslo.
+static uint32_t resetUntil = 0;
+static int resetTries = 0;
+static String resetTicket, resetKey;      // przegladarka, ktora czeka na wynik, i przygotowany przez nia klucz
+
+static bool resetOpen() {
+  if (resetUntil && (int32_t)(resetUntil - millis()) <= 0) resetUntil = 0;
+  return resetUntil != 0 && cfg.webKey.length();
+}
+void webAllowReset() {
+  resetUntil = (millis() + 15 * 60000UL) | 1;
+  resetTries = 0;
+  resetTicket = resetKey = "";
+  logf("strona: klawisz BOOT odblokowal nadanie nowego hasla na 15 min");
 }
 
 // ---------------- Strony ----------------
@@ -216,7 +239,10 @@ static void pageLogin(const char *err) {
   if (err) out(String("<div class=e role=alert>") + err + "</div>");
   out("<form method=post action=/login class=c id=lf><label for=p>Hasło</label><input id=p type=password autocomplete=current-password autofocus required>"
       "<input type=hidden name=w><input type=hidden name=d><noscript><p class=e>Włącz JavaScript, żeby się zalogować.</p></noscript>"
-      "<p id=le role=alert></p><p><button id=lb>Wejdź</button></p><p class=m>Nie pamiętasz hasła? Przytrzymaj klawisz BOOT na panelu przez 10 s.</p></form><script>");
+      "<p id=le role=alert></p><p><button id=lb>Wejdź</button></p>");
+  if (resetOpen()) out("<p><a href=/nowe-haslo><b>Nadaj nowe hasło</b></a></p>");
+  else out("<p class=m>Nie pamiętasz hasła? Przytrzymaj klawisz BOOT na panelu przez 10 s i odśwież tę stronę.</p>");
+  out("</form><script>");
   out(AUTH_JS);
   out("lf.onsubmit=function(e){e.preventDefault();lb.disabled=true;lb.textContent='Sprawdzam...';fetch('/wyzwanie',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){"
       "var a=t.split('|');if(a.length!=2)throw 0;lf.w.value=a[1];lf.d.value=A.dowod(p.value,a[0]," + String(WEBAUTH_ITER) + ",a[1]);lf.submit()})"
@@ -326,6 +352,75 @@ static void handleLogin() {
   redirect("/");
 }
 
+static void handleNewPass() {
+  if (!resetOpen()) { redirect("/"); return; }
+  pageBegin();
+  out("<h1>Nowe hasło do strony</h1>");
+  if (!configHasSupla()) {
+    out("<div class=e>Panel nie ma jeszcze danych SUPLA, więc nie da się potwierdzić, że to Twój panel. Przytrzymaj BOOT przez 20 s, żeby skasować ustawienia i zacząć od nowa.</div>");
+    pageEnd();
+    return;
+  }
+  out("<form method=post action=/nowe-haslo><div class=c><h2>Potwierdź, że to Twój panel</h2><p class=m>W SUPLA Cloud otwórz <b>Identyfikatory dostępu</b> i wybierz ten, z którego korzysta panel. "
+      "Numer (ID) widać na liście i w adresie strony, a hasło po kliknięciu ikony oka.</p>"
+      "<label for=ai>Numer identyfikatora dostępu</label><input id=ai name=ai inputmode=numeric pattern='[0-9]{1,9}' required autocomplete=off>"
+      "<label for=ap>Hasło identyfikatora</label><input id=ap name=ap type=password maxlength=32 required autocomplete=off></div>");
+  newPassFields("Nowe hasło");
+  out("<p><button>Ustaw nowe hasło</button> <a href=/ style='margin-left:12px'>Anuluj</a></p></form>");
+  pageEnd();
+}
+
+static void handleNewPassPost() {
+  if (!resetOpen()) { redirect("/"); return; }
+  String key = server.arg("ws") + server.arg("wk");
+  const char *err = nullptr;
+  if (server.arg("ws").length() != 32 || !webKeyOk(key)) err = "Nie udało się przygotować hasła. Odśwież stronę i spróbuj ponownie.";
+  else if (suplaVerifyState() == SV_BUSY) err = "Trwa już sprawdzanie. Spróbuj za chwilę.";
+  else if (!suplaVerifyStart(server.arg("ai").toInt(), server.arg("ap"))) err = "Podaj numer i hasło identyfikatora dostępu.";
+  if (!err) {
+    uint8_t r[16];
+    char hex[33];
+    esp_fill_random(r, sizeof(r));
+    waHex(r, sizeof(r), hex);
+    resetTicket = hex;
+    resetKey = key;
+    resetTries++;
+  }
+  pageBegin();
+  out("<h1>Nowe hasło do strony</h1><div class=c><p id=s role=status>" + String(err ? err : "Sprawdzam w SUPLA, to potrwa kilka sekund...") + "</p><p id=b" + (err ? "" : " hidden") + "><a href=/nowe-haslo>Spróbuj ponownie</a></p></div>");
+  if (!err) out("<script>var n=0;function t(){fetch('/nowe-haslo-stan?t=" + resetTicket + "',{cache:'no-store'}).then(function(r){return r.text()}).then(function(x){"
+      "if(x=='0')throw 0;if(x=='1'){location.replace('/');return}s.textContent=x;b.hidden=false}).catch(function(){if(++n<60)setTimeout(t,1000);else{s.textContent='Panel nie odpowiada.';b.hidden=false}})}setTimeout(t,1500)</script>");
+  pageEnd();
+}
+
+static void handleNewPassState() {
+  String t = server.arg("t");
+  server.sendHeader("Cache-Control", "no-store");
+  if (!resetTicket.length() || !sameText(t, resetTicket)) { server.send(200, "text/plain; charset=utf-8", "Czas minął. Zacznij od nowa."); return; }
+  SuplaVerify v = suplaVerifyState();
+  if (v == SV_BUSY) { server.send(200, "text/plain", "0"); return; }
+  bool open = resetOpen();
+  resetTicket = "";
+  if (v == SV_OK && open) {
+    cfg.webKey = resetKey;
+    resetUntil = 0;
+    configSave();
+    configDropOldPass();
+    loginBlockedUntil = 0;
+    logf("strona: nadano nowe haslo po potwierdzeniu w SUPLA");
+    setSession();
+    server.send(200, "text/plain", "1");
+  } else {
+    const char *m = v == SV_BAD ? "Nieprawidłowy numer lub hasło identyfikatora dostępu."
+                  : v == SV_OTHER_ACCOUNT ? "Ten identyfikator jest z innego konta SUPLA niż panel."
+                  : v == SV_DISABLED ? "Ten identyfikator dostępu jest wyłączony albo nieaktywny."
+                  : "Nie udało się połączyć z SUPLA. Sprawdź internet i spróbuj ponownie.";
+    if (v != SV_NET && resetTries >= 5) { resetUntil = 0; m = "Za dużo nieudanych prób. Przytrzymaj BOOT jeszcze raz."; }
+    server.send(200, "text/plain; charset=utf-8", m);
+  }
+  resetKey = "";
+}
+
 static void handleLogout() {
   server.sendHeader("Set-Cookie", "sc=; Path=/; Max-Age=0");
   redirect("/");
@@ -347,8 +442,7 @@ static void readConnection() {
 // zwraca opis bledu albo nullptr
 static const char *readNewPass() {
   String a = server.arg("ws") + server.arg("wk");
-  uint8_t t[WEBKEY_LEN / 2];
-  if (server.arg("ws").length() != 32 || !waUnhex(a.c_str(), t, sizeof(t))) return "Nie udało się zapisać hasła. Odśwież stronę i spróbuj ponownie.";
+  if (server.arg("ws").length() != 32 || !webKeyOk(a)) return "Nie udało się zapisać hasła. Odśwież stronę i spróbuj ponownie.";
   cfg.webKey = a;
   configDropOldPass();
   return nullptr;
@@ -860,6 +954,9 @@ void webBegin(bool apMode) {
   server.collectHeaders(headers, 1);
   server.on("/", HTTP_GET, handleRoot);
   server.on("/login", HTTP_POST, handleLogin);
+  server.on("/nowe-haslo", HTTP_GET, handleNewPass);
+  server.on("/nowe-haslo", HTTP_POST, handleNewPassPost);
+  server.on("/nowe-haslo-stan", HTTP_GET, handleNewPassState);
   server.on("/wyzwanie", HTTP_GET, handleChallenge);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/setup", HTTP_POST, handleSetup);

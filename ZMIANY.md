@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 1.4.0
+- Zapomniane hasło do strony: przytrzymanie BOOT przez 10 s nie kasuje już hasła, tylko na 15 minut pozwala nadać nowe. Trzeba to potwierdzić
+  numerem i hasłem identyfikatora dostępu z SUPLA Cloud. Do tego czasu działa stare hasło.
+- Przytrzymanie BOOT przez 20 s kasuje wszystkie ustawienia panelu. Ekran wcześniej ostrzega i odlicza.
+
 ## 1.3.1
 - Bezpieczniejsze logowanie do strony: hasło nie jest już wysyłane przez sieć, ani przy logowaniu, ani przy jego ustawianiu.
 - Panel nie przechowuje hasła, tylko klucz do jego sprawdzenia. Dotychczasowe hasło działa dalej.

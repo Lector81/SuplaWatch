@@ -70,7 +70,6 @@ void configLoad();
 void configSave();
 void configErase();
 void configMarkSetupDone();  // zapisuje, ze polaczenie z SUPLA sie udalo
-void configClearWebPass();   // przytrzymanie BOOT: usuwa haslo do strony
 void configDropOldPass();           // usuwa haslo zapisane jawnie przez wersje do 1.3.0
 bool configHasWifi();
 bool configHasSupla();      // jest serwer i e-mail - mozna sie laczyc
