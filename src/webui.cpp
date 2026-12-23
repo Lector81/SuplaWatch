@@ -362,7 +362,8 @@ static void handleNewPass() {
     return;
   }
   out("<form method=post action=/nowe-haslo><div class=c><h2>Potwierdź, że to Twój panel</h2><p class=m>W SUPLA Cloud otwórz <b>Identyfikatory dostępu</b> i wybierz ten, z którego korzysta panel. "
-      "Numer (ID) widać na liście i w adresie strony, a hasło po kliknięciu ikony oka.</p>"
+      "<b>Numer</b> to ostatnia liczba w adresie tej strony: cloud.supla.org/access-identifiers/<b>1234</b>. <b>Hasło</b> jest w ramce Szczegóły, po kliknięciu ikony oka. "
+      "Nie wpisuj numeru ani hasła lokalizacji lub aplikacji klienckiej, ani hasła do konta SUPLA.</p>"
       "<label for=ai>Numer identyfikatora dostępu</label><input id=ai name=ai inputmode=numeric pattern='[0-9]{1,9}' required autocomplete=off>"
       "<label for=ap>Hasło identyfikatora</label><input id=ap name=ap type=password maxlength=32 required autocomplete=off></div>");
   newPassFields("Nowe hasło");
@@ -411,7 +412,7 @@ static void handleNewPassState() {
     setSession();
     server.send(200, "text/plain", "1");
   } else {
-    const char *m = v == SV_BAD ? "Nieprawidłowy numer lub hasło identyfikatora dostępu."
+    const char *m = v == SV_BAD ? "SUPLA odrzuciła te dane. Sprawdź, czy to numer i hasło identyfikatora dostępu, a nie lokalizacji lub aplikacji."
                   : v == SV_OTHER_ACCOUNT ? "Ten identyfikator jest z innego konta SUPLA niż panel."
                   : v == SV_DISABLED ? "Ten identyfikator dostępu jest wyłączony albo nieaktywny."
                   : "Nie udało się połączyć z SUPLA. Sprawdź internet i spróbuj ponownie.";

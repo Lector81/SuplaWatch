@@ -1,5 +1,8 @@
 # Co się zmieniło
 
+## 1.4.1
+- Nadawanie nowego hasła: dokładniejsza podpowiedź, który numer i hasło z SUPLA Cloud wpisać, oraz jaśniejsze komunikaty.
+
 ## 1.4.0
 - Zapomniane hasło do strony: przytrzymanie BOOT przez 10 s nie kasuje już hasła, tylko na 15 minut pozwala nadać nowe. Trzeba to potwierdzić
   numerem i hasłem identyfikatora dostępu z SUPLA Cloud. Do tego czasu działa stare hasło.

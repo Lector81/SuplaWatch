@@ -50,10 +50,12 @@ SuplaVerify suplaVerifyResult(int code) {
   switch (code) {
     case SUPLA_RESULTCODE_TRUE:
     case SUPLA_RESULTCODE_CHANNEL_IS_OFFLINE: return SV_OK;             // dane poprawne, a kanal nalezy do tego konta
+    case SUPLA_RESULTCODE_CLIENT_NOT_EXISTS:
     case SUPLA_RESULTCODE_SUBJECT_NOT_FOUND: return SV_OTHER_ACCOUNT;   // haslo dobre, ale to inne konto
     case SUPLA_RESULTCODE_ACCESSID_DISABLED:
     case SUPLA_RESULTCODE_INACTIVE:
     case SUPLA_RESULTCODE_CLIENT_DISABLED: return SV_DISABLED;
+    case SUPLA_RESULTCODE_TEMPORARILY_UNAVAILABLE: return SV_NET;
     default: return SV_BAD;
   }
 }

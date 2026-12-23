@@ -235,7 +235,7 @@ int main() {
   auto ver = [&](int id, const char *pwd, int ch) { SuplaProto v; int before = regCount; assert(v.beginVerify(io, id, pwd, guid, key, "svr5.supla.org", ch)); pump(v); assert(v.verifyDone() && regCount == before); int r = suplaVerifyResult(v.verifyCode()); v.end(); return r; };
   assert(ver(77, "abcd1234", 101) == SV_OK); assert(ver(77, "abcd1234", 102) == SV_OK);
   assert(ver(77, "abcd123", 101) == SV_BAD); assert(ver(78, "abcd1234", 101) == SV_BAD); assert(ver(88, "obce", 101) == SV_OTHER_ACCOUNT);
-  assert(suplaVerifyResult(0) == SV_BAD && suplaVerifyResult(SUPLA_RESULTCODE_ACCESSID_DISABLED) == SV_DISABLED);
+  assert(suplaVerifyResult(SUPLA_RESULTCODE_CLIENT_NOT_EXISTS) == SV_OTHER_ACCOUNT); assert(suplaVerifyResult(0) == SV_BAD && suplaVerifyResult(SUPLA_RESULTCODE_ACCESSID_DISABLED) == SV_DISABLED);
   printf("identyfikator dostepu: dobre haslo, zle haslo, obce konto - ok\n");
   printf("WSZYSTKIE TESTY OK\n");
   return 0;
