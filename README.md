@@ -42,8 +42,9 @@ W wydaniu są dwa pliki: `SuplaWatch.bin` i podpisany opis `suplawatch.txt`. Pan
 `src/update_key.h`, więc podmieniony plik zostanie odrzucony. Klucza prywatnego nie wolno umieszczać w repozytorium; bez niego nie da się wydać
 aktualizacji dla paneli, które już działają.
 
-**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h`, zapisz zmiany i wypchnij znacznik `v` + numer (np. `v1.2.2`). GitHub sam zbuduje,
-podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z zawartością klucza prywatnego (Settings → Secrets and variables → Actions).
+**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h` i wyślij zmiany do repozytorium. Potem otwórz **Actions → Wydanie nowej wersji →
+Run workflow**. GitHub zbuduje, podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z całą zawartością klucza prywatnego
+(Settings → Secrets and variables → Actions). Repozytorium musi być publiczne, bo panel pobiera pliki bez logowania.
 
 **Ręcznie:** `python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin klucz.pem wydanie`, a potem wyślij oba pliki z folderu `wydanie` na serwer.
 

@@ -1,40 +1,39 @@
-# Po wypchnieciu znacznika v1.2.3 buduje program, podpisuje go i publikuje wydanie, z ktorego panel pobiera aktualizacje.
-# Wymaga sekretu repozytorium PODPIS_KLUCZ (zawartosc klucza prywatnego .pem); bez niego nic nie robi.
-name: Wydanie
-on:
-  push:
-    tags: ["v*"]
+# Actions -> "Wydanie nowej wersji" -> Run workflow: buduje program, podpisuje go i publikuje wydanie, z ktorego panel
+# pobiera aktualizacje. Numer wersji bierze z src/version.h.
+# Wymaga sekretu repozytorium PODPIS_KLUCZ (cala zawartosc klucza prywatnego .pem).
+name: Wydanie nowej wersji
+on: workflow_dispatch
 permissions:
   contents: write
+concurrency: wydanie
 jobs:
   buduj:
     runs-on: ubuntu-latest
     env:
-      MA_KLUCZ: ${{ secrets.PODPIS_KLUCZ != '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Brak klucza
-        if: env.MA_KLUCZ != 'true'
-        run: echo "::notice::Brak sekretu PODPIS_KLUCZ - wydanie trzeba podpisac i opublikowac recznie."
       - uses: actions/checkout@v4
-        if: env.MA_KLUCZ == 'true'
+      - name: Sprawdzenie klucza i numeru wersji
+        env:
+          PODPIS_KLUCZ: ${{ secrets.PODPIS_KLUCZ }}
+        run: |
+          [ -n "$PODPIS_KLUCZ" ] || { echo "::error::Dodaj sekret PODPIS_KLUCZ (Settings - Secrets and variables - Actions)."; exit 1; }
+          (umask 077; printf '%s\n' "$PODPIS_KLUCZ" > "$RUNNER_TEMP/k.pem")
+          PUB=$(openssl ec -in "$RUNNER_TEMP/k.pem" -pubout -outform DER 2>/dev/null | tail -c 65 | od -An -v -tx1 | tr -d ' \n')
+          WPISANY=$(grep -oE '0x[0-9a-f]{2}' src/update_key.h | sed 's/0x//' | tr -d '\n')
+          [ "$PUB" = "$WPISANY" ] || { echo "::error::Sekret PODPIS_KLUCZ nie pasuje do src/update_key.h - panele odrzucilyby te wersje."; exit 1; }
+          V=$(sed -nE 's/^#define APP_VERSION "([0-9.]+)".*/\1/p' src/version.h)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "::error::Wersja $V jest juz wydana - zmien numer w src/version.h."; exit 1; fi
+          echo "V=$V" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
-        if: env.MA_KLUCZ == 'true'
-        with: { python-version: "3.13" }
-      - name: Zgodnosc numeru wersji
-        if: env.MA_KLUCZ == 'true'
-        run: grep -q "APP_VERSION \"${GITHUB_REF_NAME#v}\"" src/version.h
+        with:
+          python-version: "3.13"
       - name: Kompilacja
-        if: env.MA_KLUCZ == 'true'
         run: pip install platformio && pio run
       - name: Podpis
-        if: env.MA_KLUCZ == 'true'
-        env: { PODPIS_KLUCZ: "${{ secrets.PODPIS_KLUCZ }}" }
         run: |
-          umask 077; printf '%s\n' "$PODPIS_KLUCZ" > "$RUNNER_TEMP/k.pem"
           python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin "$RUNNER_TEMP/k.pem" wydanie
           rm "$RUNNER_TEMP/k.pem"
           cp .pio/build/esp32c6/firmware.factory.bin wydanie/SuplaWatch_factory_0x0.bin
       - name: Publikacja
-        if: env.MA_KLUCZ == 'true'
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" wydanie/* --title "Supla Watch ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "v$V" wydanie/* --target "$GITHUB_SHA" --title "Supla Watch $V" --generate-notes
