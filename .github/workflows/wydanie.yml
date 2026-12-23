@@ -1,0 +1,40 @@
+# Po wypchnieciu znacznika v1.2.3 buduje program, podpisuje go i publikuje wydanie, z ktorego panel pobiera aktualizacje.
+# Wymaga sekretu repozytorium PODPIS_KLUCZ (zawartosc klucza prywatnego .pem); bez niego nic nie robi.
+name: Wydanie
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  buduj:
+    runs-on: ubuntu-latest
+    env:
+      MA_KLUCZ: ${{ secrets.PODPIS_KLUCZ != '' }}
+    steps:
+      - name: Brak klucza
+        if: env.MA_KLUCZ != 'true'
+        run: echo "::notice::Brak sekretu PODPIS_KLUCZ - wydanie trzeba podpisac i opublikowac recznie."
+      - uses: actions/checkout@v4
+        if: env.MA_KLUCZ == 'true'
+      - uses: actions/setup-python@v5
+        if: env.MA_KLUCZ == 'true'
+        with: { python-version: "3.13" }
+      - name: Zgodnosc numeru wersji
+        if: env.MA_KLUCZ == 'true'
+        run: grep -q "APP_VERSION \"${GITHUB_REF_NAME#v}\"" src/version.h
+      - name: Kompilacja
+        if: env.MA_KLUCZ == 'true'
+        run: pip install platformio && pio run
+      - name: Podpis
+        if: env.MA_KLUCZ == 'true'
+        env: { PODPIS_KLUCZ: "${{ secrets.PODPIS_KLUCZ }}" }
+        run: |
+          umask 077; printf '%s\n' "$PODPIS_KLUCZ" > "$RUNNER_TEMP/k.pem"
+          python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin "$RUNNER_TEMP/k.pem" wydanie
+          rm "$RUNNER_TEMP/k.pem"
+          cp .pio/build/esp32c6/firmware.factory.bin wydanie/SuplaWatch_factory_0x0.bin
+      - name: Publikacja
+        if: env.MA_KLUCZ == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" wydanie/* --title "Supla Watch ${GITHUB_REF_NAME#v}" --generate-notes

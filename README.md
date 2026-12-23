@@ -1,0 +1,168 @@
+# Supla Watch – panel SUPLA na Waveshare ESP32-C6-Touch-LCD-1.83
+
+Panel łączy się z SUPLA Cloud jak aplikacja na telefonie, pokazuje wybrane kanały ze stanem na żywo i steruje nimi dotykiem oraz głosem.
+
+> **Status:** firmware kompiluje się (pioarduino 55.03.313, Arduino-ESP32 3.3.13). Logika kanałów, komend głosowych, dotyku, ekran i strona
+> konfiguracyjna są sprawdzone na komputerze. Podstawowe działanie jest potwierdzone na płytce; termostaty, historia z Cloud i aktualizacje (z pliku i z internetu)
+> czekają na potwierdzenie na sprzęcie.
+
+## Wgranie
+
+Wymagane: VS Code z PlatformIO albo `pip install platformio`.
+
+```
+pio run -t upload       # kompilacja i wgranie przez USB-C (zachowuje ustawienia)
+pio device monitor      # podgląd logów
+```
+
+Plik `.pio/build/esp32c6/firmware.factory.bin` można też wgrać pod adres `0x0` przez https://espressif.github.io/esptool-js/ -
+to **kasuje ustawienia** panelu.
+
+Ustawienia ze starszej wersji (Wi-Fi, SUPLA, dwie bramy, ich komendy głosowe, opóźnienie) są przenoszone automatycznie.
+
+### Aktualizacja przez stronę
+
+Strona **Aktualizacja** panelu przyjmuje plik `.bin` bez podłączania kabla. Wskaż `.pio/build/esp32c6/firmware.bin` (albo `firmware.factory.bin` -
+panel sam weźmie z niego właściwą część). Ustawienia, nagrania i historia zostają.
+
+- Panel sprawdza, czy to program Supla Watch dla ESP32-C6, i sumę kontrolną całości. Nowa wersja zaczyna działać dopiero po poprawnym odebraniu.
+- Jeśli nowa wersja zrestartuje się lub zawiesi w pierwszych 30 s, wraca poprzednia. Nie odłączaj zasilania przez pierwsze pół minuty po aktualizacji,
+  bo to też cofnie zmianę.
+- Numer wersji zmienisz w `src/version.h`.
+
+### Aktualizacja z internetu
+
+Naciśnij **BOOT** i dotknij **Sprawdź**. Jeśli jest nowsza wersja, przycisk zmieni się w **Aktualizuj**. To samo jest na stronie „Aktualizacja”.
+Panel sam niczego nie instaluje. Adres źródła jest wpisany na stałe w `src/version.h` (`UPDATE_URL`):
+
+- `Lector81/SuplaWatch` (domyślnie) - najnowsze wydanie (Release) publicznego repozytorium na GitHubie,
+- można go zmienić na `https://mojadomena.pl/folder` - zwykły serwer https, na którym leżą oba pliki.
+
+W wydaniu są dwa pliki: `SuplaWatch.bin` i podpisany opis `suplawatch.txt`. Panel instaluje tylko pliki podpisane kluczem prywatnym pasującym do
+`src/update_key.h`, więc podmieniony plik zostanie odrzucony. Klucza prywatnego nie wolno umieszczać w repozytorium; bez niego nie da się wydać
+aktualizacji dla paneli, które już działają.
+
+**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h`, zapisz zmiany i wypchnij znacznik `v` + numer (np. `v1.2.2`). GitHub sam zbuduje,
+podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z zawartością klucza prywatnego (Settings → Secrets and variables → Actions).
+
+**Ręcznie:** `python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin klucz.pem wydanie`, a potem wyślij oba pliki z folderu `wydanie` na serwer.
+
+**Własna wersja z własnym kluczem:** `openssl ecparam -name prime256v1 -genkey -noout -out klucz.pem` i wpisz jego część publiczną do `src/update_key.h`.
+
+## Pierwsze uruchomienie
+
+1. Ekran pokazuje nazwę sieci **SuplaWatch-XXXX**. Połącz się z nią telefonem i otwórz `http://192.168.4.1`.
+2. Nadaj hasło do strony (bez loginu, min. 8 znaków), wpisz sieć Wi-Fi, serwer SUPLA (np. `svr5.supla.org`) i e-mail konta. Zapisz.
+3. W SUPLA Cloud, w zakładce **Aplikacje**, włącz rejestrację aplikacji. Gdy pojawi się „Supla Watch ESP32-C6”, przypisz jej identyfikator dostępu.
+   Panel zobaczy tylko kanały z lokalizacji tego identyfikatora.
+4. Po połączeniu otwórz stronę pod adresem z ekranu. Dopiero teraz widać resztę ustawień. Na stronie **Kanały** wybierz kanały i wpisz komendy głosowe.
+
+Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania - konfiguruj panel w zaufanym miejscu.
+
+## Ekran
+
+- **Po włączeniu:** logo i stan Wi-Fi, adres IP oraz stan serwera. Po połączeniu z SUPLA zostaje sama lista kanałów. Ekran stanu
+  wraca, gdy połączenie zniknie na dłużej niż 3 s, i zostaje do ponownego połączenia.
+- **Kropki na ekranie stanu:** zielona = połączono, żółta = łączenie, pomarańczowa = brak konfiguracji, czerwona = brak połączenia. Bez połączenia ikony kanałów są szare.
+- **Ikony:** kształt i kolor pokazują stan (zielona zamknięta, czerwona otwarta, pomarańczowa częściowo otwarta, żółte światło = włączone, szara = wyłączone
+  lub offline, biała = SUPLA nie podaje stanu). Liczby są tylko przy pomiarach i procentach. Przy roletach procent oznacza zamknięcie.
+- **Przewijanie:** palcem w górę i w dół.
+- **Sterowanie:** przy każdym kanale (strona „Kanały”) wybierasz „Sterowanie na osobnym ekranie”:
+  - włączone - **dotknięcie** kanału otwiera jego ekran,
+  - wyłączone - **przytrzymanie 1 s** od razu steruje (brama otwórz/zamknij, furtka otwórz, światło włącz/wyłącz, roleta ruch/stop).
+  Domyślnie włączone dla rolet i termostatów. Termometry zawsze otwierają wykres po dotknięciu.
+- **Osobne ekrany:**
+  - brama z czujnikiem: Otwórz i Zamknij (tylko gdy stan na to pozwala) oraz Impuls (zawsze, także zatrzymuje ruch); bez czujnika jeden przycisk,
+  - furtka: Otwórz; światło, włącznik: Włącz / Wyłącz; zawór: Otwórz / Zamknij; czujnik: podgląd stanu,
+  - roleta i ściemniacz: dodatkowo suwak co 5 % (działa po puszczeniu palca; odsunięcie palca od suwaka = rezygnacja),
+  - termostat: pomiar, temperatura zadana co 0,5° (− / +, można przytrzymać), Wyłącz / Ręcznie / Program,
+  - termometr: wykres z 24 godzin, 7 albo 30 dni. Domyślny okres wybierasz na stronie „Ekran i dźwięk”, a dotknięcie wykresu przełącza go na chwilę.
+- **Historia temperatury** pochodzi z SUPLA Cloud, tak jak w aplikacji na telefonie: panel prosi serwer SUPLA o tymczasowy token i pobiera brakujące
+  pomiary po otwarciu wykresu (najczęściej co 5 minut). Nic nie trzeba konfigurować. Na czas pobierania panel nie słucha komend głosowych.
+  Napis „zapis własny” oznacza, że Cloud był niedostępny i widać tylko to, co panel zapisał sam. Przyczyna jest w dzienniku (strona „System”).
+- **Powrót do listy:** przesuń palcem od dołu ekranu do góry albo poczekaj minutę.
+- Sterowanie dotykiem można całkiem wyłączyć na stronie „Ekran i dźwięk”; podgląd i wykresy działają nadal.
+- **Przygaszanie:** domyślnie po 60 s. Pierwszy dotyk tylko rozjaśnia ekran.
+- **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zwija się sam po 3 s albo po przesunięciu od dołu do góry.
+- **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s usuwa hasło do strony. Nie trzymaj BOOT podczas włączania
+  zasilania, bo płytka uruchomi się w trybie wgrywania.
+
+## Sterowanie głosem
+
+Powiedz słowo wywoławcze i komendę, np. „OK Supla, otwórz furtkę”. Każdy kanał ma dwie komendy (puste pole = wyłączona):
+
+| Kanał | Komenda 1 | Komenda 2 |
+|---|---|---|
+| brama | otwórz | zamknij |
+| furtka, drzwi | otwórz | otwórz (inne słowa) |
+| światło, włącznik, ściemniacz, termostat | włącz | wyłącz |
+| roleta, żaluzja, markiza | odsłoń | zasłoń |
+| zawór | otwórz | zamknij |
+
+**Bramy:** głos działa tylko wtedy, gdy czujnik pokazuje stan, z którego komenda ma sens. Przy stanie częściowym, nieznanym lub bez czujnika panel nic nie
+wysyła, bo impuls mógłby zatrzymać albo odwrócić ruch bramy. „Otwórz obie bramy” otwiera drugą bramę po ustawionym czasie.
+
+Gdy ta sama komenda jest przy dwóch kanałach, panel odpowie „niejednoznaczne” i nic nie zrobi. Na początek włącz **tryb testowy** na stronie „Głos”.
+
+Panel stale słucha mikrofonu, a po wykryciu mowy wysyła do 4 s nagrania do **Groq (Whisper)** albo własnego serwera. Klucz Groq: console.groq.com.
+Limit: 15 zapytań na minutę. Certyfikat Groq nie jest weryfikowany.
+
+## Wlasny serwer rozpoznawania mowy (zamiast Groq)
+Na stronie „Głos” mozna wpisac adres wlasnego serwera w sieci lokalnej (np. `http://192.168.8.50:8000`,
+opcjonalnie haslo). Panel wysyla wtedy nagranie zwyklym HTTP (bez TLS, wiec bez problemow z pamiecia) zamiast do Groq.
+Serwer musi obslugiwac zapytanie `POST /openai/v1/audio/transcriptions` w formacie API OpenAI. Puste pole adresu = Groq.
+
+## Mówione komunikaty zwrotne
+
+Po zmianie stanu panel mówi np. „Brama wjazdowa została otwarta.” albo „Oświetlenie podjazdu zostało zapalone.” - także wtedy, gdy zmiana przyszła
+z telefonu lub pilota. Włączasz to suwakiem przy kanale na stronie **Kanały**. Końcówkę dobiera pierwsze słowo nazwy; własną treść możesz wpisać obok.
+Komunikaty czekają w kolejce (do 8) i są odtwarzane jeden po drugim. Furtka lub brama bez czujnika: „Furtka: wysłano polecenie.”
+
+Usługę wybierasz na stronie **Głos**:
+
+- **Azure Speech** - głosy Zofia, Agnieszka, Marek. Utwórz w portal.azure.com zasób „Speech” (warstwa F0) i przepisz KEY 1 oraz region, np. `westeurope`.
+- **ElevenLabs** - klucz API i ID głosu z elevenlabs.io.
+
+Każde zdanie jest pobierane raz i potem działa bez internetu. Miejsce zapisu wybierasz na stronie „Głos”: **pamięć urządzenia** (ok. 1,3 MB, po zapełnieniu
+czyszczona) albo **karta SD** (folder `/tts`, nazwy jak `Brama_wjazdowa_zostala_otwarta_1a2b3c4d.mp3`, nigdy nie czyszczony). Pliki na karcie można podmienić własnymi
+MP3 o tej samej nazwie, do 96 KB. Gdy karta zawiedzie, panel zapisuje w pamięci urządzenia. Brakujące zdania panel pobiera sam po starcie.
+Do usługi trafiają nazwy kanałów i treść komunikatów. Certyfikat serwera nie jest weryfikowany, więc podstawiony serwer mógłby przechwycić klucz.
+
+Bez syntezy mowy (albo gdy usługa nie działa) bramy mówią gotowymi plikami MP3 opisanymi niżej, o ile na liście jest jedna brama danego rodzaju.
+
+## Gotowe komunikaty MP3
+
+
+Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta: **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest obsługiwana przez FatFs w ESP32).
+Pliki w katalogu głównym (obsługiwane są też foldery `/komunikaty`, `/mp3`, `/audio`): `wjazdowa_otwarta.mp3`,
+`wjazdowa_zamknieta.mp3`, `wjazdowa_otwiera_sie.mp3`, `wjazdowa_zamyka_sie.mp3` oraz te same z przedrostkiem `garazowa_`.
+Literówka `wjazdowa_zmknieta.mp3` też jest rozpoznawana. Pliki `*_czesciowo_otwarta.mp3` nie są używane.
+
+Zapas: te same komunikaty są wkompilowane w firmware (`src/clips.cpp`). Gdy karty lub pliku brak, panel odtwarza wersję z firmware.
+
+| Zmiana stanu | Odtwarzany komunikat |
+|---|---|
+| zamknięta → otwarta | `otwarta` |
+| otwarta → zamknięta | `zamknieta` |
+| zamknięta → częściowo otwarta | `otwiera_sie` |
+| częściowo otwarta → otwarta | `otwarta` |
+| otwarta → częściowo otwarta | `zamyka_sie` |
+| częściowo otwarta → zamknięta | `zamknieta` |
+
+Komunikaty włączasz suwakiem przy kanale, a głośność na stronie „Ekran i dźwięk”. Stan karty i wynik
+ostatniego odtwarzania widać na stronie i w `/log`. Dowolna częstotliwość próbkowania MP3 (8-48 kHz, mono lub stereo)
+jest obsługiwana, a plik może mieć do 160 KB (wczytywany w całości do pamięci). Przy pierwszym uruchomieniu bez dźwięku
+sprawdź w `/log`, czy karta się zamontowała.
+
+
+## Ograniczenia
+
+- Pomiar na ekranie termostatu widać, gdy jego termometr też jest dostępny dla panelu (ten sam identyfikator dostępu w SUPLA Cloud).
+- Do 16 kanałów na ekranie; panel pamięta najwyżej 48 kanałów z SUPLA.
+- „Zapisz” na stronach Kanały, Głos oraz Ekran i dźwięk działa od razu. Ponownego uruchomienia wymaga tylko zmiana Wi-Fi lub danych SUPLA.
+- Połączenia TLS nie weryfikują certyfikatu serwera. Pliki aktualizacji chroni za to podpis cyfrowy.
+- Hasła i klucze są zapisane w pamięci flash zwykłym tekstem.
+- **Licencja:** do kodu SUPLA dochodzi dekoder MP3 Helix (RealNetworks RPSL/RCSL, katalog `src/libhelix-mp3`) i sterownik ES8311 (Apache-2.0, z przykładów Waveshare).
+- **Licencja SUPLA:** kod w `src/supla_common/` pochodzi z projektu SUPLA (AC SOFTWARE, GPL-2.0-or-later). Ten firmware, jako
+  praca pochodna, również podlega GPL-2.0-or-later - do użytku własnego to bez znaczenia, ale przy udostępnianiu
+  firmware'u trzeba udostępnić także źródła.

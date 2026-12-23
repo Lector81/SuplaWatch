@@ -1,0 +1,236 @@
+// Test na komputerze: stan i akcje kanalow, dopasowanie komend glosowych, dotyk i przygaszanie.
+#include <Arduino.h>
+#include "config.h"
+#include "channels.h"
+#include "voice_match.h"
+#include "touchlist.h"
+#include "announce.h"
+#include "http_body.h"
+#include "tts_name.h"
+#include "histring.h"
+#include "cloud_parse.h"
+#include "fw_check.h"
+#include <string>
+uint32_t fakeMs = 0;
+int fakeBacklight = 0;
+Config cfg;
+static int bad = 0, total = 0;
+#define CHECK(x) do { total++; if (!(x)) { bad++; printf("BLAD linia %d: %s\n", __LINE__, #x); } } while (0)
+
+static SuplaChannel ch(int func, bool sensor = false, int s0 = 0, int s1 = 0, int v0 = 0, bool online = true) {
+  SuplaChannel c; memset(&c, 0, sizeof(c));
+  c.func = func; c.online = online; c.hasSensor = sensor; c.sub0 = s0; c.sub1 = s1; c.value[0] = v0;
+  return c;
+}
+static int act(const SuplaChannel &c, ChanOp op, bool inv = false) { const char *w; return chanAction(c, inv, op, w); }
+static bool st(const SuplaChannel &c, const char *want, bool inv = false) {
+  char b[40]; ChanColor col; chanStateText(c, inv, b, sizeof(b), col);
+  if (strcmp(b, want)) printf("  jest '%s', mialo byc '%s'\n", b, want);
+  return strcmp(b, want) == 0;
+}
+static void phrase(int i, uint32_t id, const char *a, const char *b) { cfg.ch[i].id = id; cfg.ch[i].phraseA = a; cfg.ch[i].phraseB = b; }
+static bool says(const char *t, VoiceResult r, ChanOp op = OP_HOLD, int used = 0) {
+  VoiceMatch m = voiceMatch(t);
+  bool ok = m.result == r && (r != VM_OK || (m.op == op && (op == OP_BOTH || m.used == used)));
+  if (!ok) printf("  '%s' -> wynik %d op %d kanal %d\n", t, m.result, m.op, m.used);
+  return ok;
+}
+
+static bool sayIs(int f, const char *name, ChanEvent a, ChanEvent b, const char *want) {
+  char t[136]; announceText(f, name, a, b, t, sizeof(t));
+  if (strcmp(t, want)) printf("  jest '%s', mialo byc '%s'\n", t, want);
+  return !strcmp(t, want);
+}
+static bool http(const std::string &in, int step, int status, const char *body, bool complete) {
+  HttpBody h; std::string got; bool ok = true;
+  auto sink = [](const uint8_t *d, int n, void *c) { ((std::string *)c)->append((const char *)d, n); return true; };
+  for (size_t i = 0; ok && i < in.size(); i += step) ok = h.feed((const uint8_t *)in.data() + i, (int)std::min((size_t)step, in.size() - i), sink, &got);
+  return ok && h.status == status && got == body && h.endOk() == complete;
+}
+
+int main() {
+  // brama: glos tylko z jednoznacznego stanu, przytrzymanie zawsze wysyla impuls
+  SuplaChannel closed = ch(20, true, 1), open = ch(20, true, 0), part = ch(20, true, 0, 1), nosens = ch(20), off = ch(20, true, 1, 0, 0, false);
+  CHECK(act(closed, OP_A) == 90 && act(closed, OP_B) == 0);
+  CHECK(act(open, OP_A) == 0 && act(open, OP_B) == 90);
+  CHECK(act(part, OP_A) == 0 && act(part, OP_B) == 0 && act(part, OP_HOLD) == 90);
+  CHECK(act(nosens, OP_A) == 0 && act(nosens, OP_B) == 0 && act(nosens, OP_HOLD) == 90);
+  CHECK(act(off, OP_A) == 0 && act(off, OP_HOLD) == 0);
+  CHECK(act(closed, OP_B, true) == 90 && act(closed, OP_A, true) == 0);
+  // furtka, swiatlo, roleta, zawor, czujnik
+  CHECK(act(ch(10), OP_A) == 10 && act(ch(10), OP_B) == 10 && act(ch(10), OP_HOLD) == 10);
+  CHECK(act(ch(140), OP_A) == 60 && act(ch(140), OP_B) == 70);
+  CHECK(act(ch(140), OP_HOLD) == 60 && act(ch(140, false, 0, 0, 1), OP_HOLD) == 70);
+  CHECK(act(ch(110), OP_A) == 40 && act(ch(110), OP_B) == 30 && act(ch(110), OP_HOLD) == 160);
+  CHECK(act(ch(500), OP_A) == 10 && act(ch(500), OP_B) == 20);
+  CHECK(act(ch(40), OP_A) == 0 && act(ch(40), OP_HOLD) == 0);
+  // opisy stanu
+  CHECK(st(closed, "Zamknięta") && st(open, "Otwarta") && st(part, "Częściowo otwarta") && st(nosens, "") && st(off, "Offline"));
+  CHECK(st(closed, "Otwarta", true));
+  CHECK(st(ch(180, false, 0, 0, 65), "Włączone 65%") && st(ch(110, false, 0, 0, 40), "Zamknięte 40%") && st(ch(110, false, 0, 0, 255), "Pozycja nieznana"));
+  SuplaChannel t = ch(40); double d = -2.5; memcpy(t.value, &d, 8); CHECK(st(t, "-2,5 °C"));
+  d = -275; memcpy(t.value, &d, 8); CHECK(st(t, ""));
+  SuplaChannel ht = ch(45); int32_t v[2] = {21540, 48000}; memcpy(ht.value, v, 8); CHECK(st(ht, "21,5 °C  48%"));
+
+  // glos
+  cfg.voiceWake = "OK Supla";
+  cfg.chCount = 5;
+  phrase(0, 1, "otwórz bramę", "zamknij bramę");
+  phrase(1, 2, "otwórz bramę garażową", "zamknij bramę garażową");
+  phrase(2, 3, "otwórz furtkę", "");
+  phrase(3, 4, "zapal światło", "zgaś światło");
+  phrase(4, 5, "włącz pompę", "wyłącz pompę");
+  cfg.bothFirst = 1; cfg.bothSecond = 2; cfg.bothPhrase = "otwórz bramy";
+  CHECK(says("OK Supla, otwórz bramę.", VM_OK, OP_A, 0));
+  CHECK(says("Okej Supla zamknij bramę", VM_OK, OP_B, 0));
+  CHECK(says("OK Supla, otwórz bramę garażową", VM_OK, OP_A, 1));
+  CHECK(says("OK Supla otwórz bramy", VM_OK, OP_BOTH));
+  CHECK(says("OK, Supla, otwórz furtkę!", VM_OK, OP_A, 2));
+  CHECK(says("Ok Supla zapal światło", VM_OK, OP_A, 3));
+  CHECK(says("Ok Supla zgaś światło", VM_OK, OP_B, 3));
+  CHECK(says("OK Supla włącz pompę", VM_OK, OP_A, 4));
+  CHECK(says("OK Supla wyłącz pompę", VM_OK, OP_B, 4));
+  CHECK(says("otwórz bramę", VM_NONE) && !voiceMatch("otwórz bramę").wake);
+  CHECK(says("OK Supla, jaka dziś pogoda", VM_NONE));
+  cfg.ch[4].phraseB = "";
+  CHECK(says("OK Supla wyłącz pompę", VM_NONE));   // sama "wlacz" nie moze zareagowac na "wylacz"
+  phrase(4, 5, "zapal światło", "");
+  CHECK(says("OK Supla zapal światło", VM_AMBIGUOUS));
+  CHECK((int)voicePrompt(60).length() <= 60);
+
+  // dotyk
+  TouchList l; l.top = 38; l.height = 246; l.pitch = 66; l.gap = 6; l.count = 9;
+  uint32_t now = 1000; int fired = -1, n = 0;
+  auto step = [&](bool dn, int y, int ms) { for (int i = 0; i < ms; i += 10) { now += 10; int r = l.update(dn, y, now); if (r >= 0) { fired = r; n++; } } };
+  step(false, 0, 50); step(true, 60, 900); CHECK(n == 0);
+  step(true, 60, 2000); CHECK(n == 1 && fired == 0);        // jedna akcja mimo dalszego trzymania
+  step(false, 0, 100); step(true, 130, 300); step(false, 0, 100); CHECK(n == 1);   // krotkie dotkniecie nic nie robi
+  for (int y = 250; y > 50; y -= 5) step(true, y, 10);
+  step(true, 50, 1500); CHECK(n == 1 && l.scroll() > 150);  // przewijanie nie uruchamia akcji
+  step(false, 0, 2000); CHECK(l.scroll() <= l.maxScroll());
+  l.count = 2; l.layoutChanged(); CHECK(l.scroll() == 0);
+  step(true, 60, 200); l.update(false, 0, now += 10); CHECK(l.tapped == 0); l.update(false, 0, now += 10); CHECK(l.tapped == -1);
+  step(true, 60, 200); step(true, 90, 50); l.update(false, 0, now += 10); CHECK(l.tapped == -1); step(false, 0, 2000);
+  step(true, 38 + 63, 1500); step(false, 0, 50); CHECK(n == 1);   // odstep miedzy kartami
+  step(true, 275, 1500); step(false, 0, 50); CHECK(n == 1);       // pod lista
+
+  // przygaszanie: pierwszy dotyk tylko rozjasnia
+  Dimmer dm; dm.timeoutMs = 1000; dm.wake(0);
+  CHECK(!dm.touch(false, 900) && !dm.dimmed()); dm.touch(false, 1000); CHECK(dm.dimmed());
+  CHECK(!dm.touch(true, 1100) && !dm.dimmed()); CHECK(!dm.touch(true, 2500)); dm.touch(false, 2510); CHECK(dm.touch(true, 2600));
+  dm.timeoutMs = 0; dm.touch(false, 999999); CHECK(!dm.dimmed());
+
+  // tresc komunikatow mowionych
+  CHECK(sayIs(20, "Brama wjazdowa", CE_OFF, CE_ON, "Brama wjazdowa została otwarta."));
+  CHECK(sayIs(140, "Oświetlenie podjazdu", CE_OFF, CE_ON, "Oświetlenie podjazdu zostało zapalone."));
+  CHECK(sayIs(140, "Światła w salonie", CE_ON, CE_OFF, "Światła w salonie zostały zgaszone."));
+  CHECK(sayIs(130, "Główny wyłącznik", CE_OFF, CE_ON, "Główny wyłącznik został włączony."));
+  CHECK(sayIs(30, "Garaż", CE_ON, CE_OFF, "Garaż został zamknięty."));
+  CHECK(sayIs(90, "Drzwi wejściowe", CE_OFF, CE_ON, "Drzwi wejściowe zostały otwarte."));
+  CHECK(sayIs(110, "Rolety", CE_PARTIAL, CE_OFF, "Rolety zostały zamknięte."));
+  CHECK(sayIs(110, "Rolety", CE_OFF, CE_PARTIAL, "") && sayIs(20, "Brama", CE_OFF, CE_PARTIAL, "Brama otwiera się."));
+  CHECK(sayIs(20, "BRAMA", CE_ON, CE_PARTIAL, "BRAMA zamyka się."));
+  CHECK(chanEvent(nosens, false) == CE_NONE && chanEvent(off, false) == CE_NONE && chanEvent(closed, false) == CE_OFF && chanEvent(closed, true) == CE_ON);
+  CHECK(chanEvent(ch(140, false, 0, 0, 1), false) == CE_ON && chanEvent(ch(40), false) == CE_NONE && !chanSpeaks(40) && chanSpeaks(60));
+
+  // ekran rolety i termometry
+  const char *y;
+  CHECK(chanAction(ch(110), false, OP_SET, y) == 51 && chanAction(ch(110), false, OP_STOP, y) == 100);
+  CHECK(chanAction(ch(20, true, 1), false, OP_SET, y) == 0 && chanAction(ch(110, false, 0, 0, 0, false), false, OP_SET, y) == 0);
+  float tf = 0;
+  d = -2.5; memcpy(t.value, &d, 8); CHECK(chanTemperature(t, tf) && tf == -2.5f);
+  d = -275; memcpy(t.value, &d, 8); CHECK(!chanTemperature(t, tf) && !chanTemperature(ch(110), tf));
+
+  // osobne ekrany: sciemniacz, termostat
+  CHECK(chanAction(ch(180), false, OP_SET, y) == 80 && chanAction(ch(140), false, OP_SET, y) == 0 && chanLevel(ch(180, false, 0, 0, 65)) == 65 && chanLevel(ch(140)) == -1);
+  auto hvac = [](int func, int mode, int h, int c, int flags) {
+    SuplaChannel s = ch(func, false, 0, 0, 1); s.value[1] = mode;
+    int16_t v[3] = {(int16_t)h, (int16_t)c, (int16_t)flags}; memcpy(s.value + 2, v, 6); return s; };
+  SuplaChannel hv = hvac(420, 2, 2150, 0, 1 | 4);
+  Setpoint sp = chanSetpoint(hv);
+  CHECK(sp.ok && !sp.cool && !sp.dual && sp.lo == 215 && chanHvacMode(hv) == HM_MANUAL && st(hv, "Grzeje"));
+  CHECK(chanAction(hv, false, OP_TEMP, y) == 230 && chanAction(hv, false, OP_MANUAL, y) == 232 && chanAction(hv, false, OP_PROGRAM, y) == 231 && chanAction(hv, false, OP_B, y) == 70);
+  sp = chanSetpoint(hvac(420, 3, 0, 2400, 2 | 8 | 16 | 1024)); CHECK(sp.ok && sp.cool && sp.lo == 240 && chanHvacMode(hvac(420, 3, 0, 2400, 2 | 16)) == HM_PROGRAM);
+  sp = chanSetpoint(hvac(422, 4, 2000, 2500, 3)); CHECK(sp.dual && sp.lo == 200 && sp.hi == 250);
+  sp = chanSetpoint(hvac(420, 1, 0, 0, 0)); CHECK(!sp.ok && chanHvacMode(hvac(420, 1, 0, 0, 0)) == HM_OFF);
+  CHECK(chanScreenDefault(110) && chanScreenDefault(420) && chanScreenDefault(40) && !chanScreenDefault(20) && !chanScreenDefault(140));
+
+  // historia temperatury
+  static HistRing<336> hr; hr.clear();
+  CHECK(hr.at(1000) == HIST_NONE);
+  for (int i = 0; i < 400; i++) hr.put(100000 + i, (int16_t)i);
+  CHECK(hr.at(100399) == 399 && hr.at(100399 - 335) == 64 && hr.at(100399 - 336) == HIST_NONE && hr.at(100400) == HIST_NONE);
+  hr.put(100410, 7);
+  CHECK(hr.at(100410) == 7 && hr.at(100405) == HIST_NONE && hr.at(100399) == 399);
+  hr.put(101000, 8);
+  CHECK(hr.at(101000) == 8 && hr.at(100410) == HIST_NONE && hr.at(100999) == HIST_NONE);
+  hr.put(100990, 5); CHECK(hr.at(100990) == 5 && hr.at(101000) == 8);
+
+  // historia z chmury: adres z tokenu
+  char host[80]; uint16_t port = 0;
+  CHECK(cloudHostFromToken("QWErty123.aHR0cHM6Ly9zdnI1LnN1cGxhLm9yZw==", host, sizeof(host), port) && !strcmp(host, "svr5.supla.org") && port == 443);
+  CHECK(cloudHostFromToken("x.aHR0cHM6Ly9teS5ob21lOjg0NDMvYQ==", host, sizeof(host), port) && !strcmp(host, "my.home") && port == 8443);
+  CHECK(!cloudHostFromToken("beztokenu", host, sizeof(host), port) && !cloudHostFromToken("x.aHR0cDovL2EuYg==", host, sizeof(host), port) && !cloudHostFromToken("x.%%%", host, sizeof(host), port));
+  // odpowiedz chunked w kawalkach roznej wielkosci: liczby, teksty, brak pomiaru, dodatkowe pola
+  std::string js = "[{\"date_timestamp\":1700000400,\"temperature\":21.5},{\"date_timestamp\":\"1700001000\",\"temperature\":\"-3.2500\",\"humidity\":\"40\"},"
+                   "{\"date_timestamp\":1700001600,\"temperature\":null},{\"date_timestamp\":1700002200,\"temperature\":-273}]", ck;
+  for (size_t i = 0; i < js.size(); i += 37) { char hx[8]; std::string part = js.substr(i, 37); snprintf(hx, 8, "%x\r\n", (int)part.size()); ck += hx + part + "\r\n"; }
+  ck = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + ck + "0\r\n\r\n";
+  struct Got { CloudRows rows; std::string out; } ;
+  for (int k : {1, 5, 64, 512}) {
+    Got got; HttpBody hb;
+    auto sink = [](const uint8_t *d, int n, void *c) { Got *g = (Got *)c; g->rows.feed((const char *)d, n, [](uint32_t t, float v, void *c) { char b[40]; snprintf(b, 40, "%u=%.2f;", t, v); ((Got *)c)->out += b; }, g); return true; };
+    for (size_t i = 0; i < ck.size(); i += k) hb.feed((const uint8_t *)ck.data() + i, (int)std::min((size_t)k, ck.size() - i), sink, &got);
+    CHECK(hb.done() && got.rows.rows == 4 && got.rows.lastTime == 1700002200 && got.out == "1700000400=21.50;1700001000=-3.25;");
+  }
+  // srednie, laczenie z wlasnym zapisem i kolumny wykresu
+  static HistFile own, cl; own.clear(); cl.clear();
+  uint32_t T = 1700000000 / 1800 * 1800;
+  HistAvg<1440> ac; HistAvg<144> af;
+  for (int i = 0; i < 1008; i++) { uint32_t tt = T - 7 * 86400 + i * 600 + 5; int v = i % 3 * 10 - 10; ac.add(cl.coarse, tt / 1800, v); af.add(cl.fine, tt / 600, v); }
+  ac.flush(cl.coarse); af.flush(cl.fine);
+  CHECK(cl.coarse.at(T / 1800 - 1) == 0 && cl.fine.at(T / 600 - 1) == 10 && cl.fine.at(T / 600 - 3) == -10 && cl.coarse.at(T / 1800 - 336) == 0);
+  own.coarse.put(T / 1800 - 5, 99); own.coarse.put(T / 1800, 55);
+  histMerge(own.coarse, cl.coarse); histMerge(own.fine, cl.fine);
+  CHECK(own.coarse.at(T / 1800 - 5) == 0 && own.coarse.at(T / 1800) == 55 && own.coarse.at(T / 1800 - 300) == 0);
+  int16_t lo[192], hi[192]; auto filled = [&] { int c = 0; for (int i = 0; i < 192; i++) c += hi[i] >= lo[i]; return c; };
+  histColumns(own, T + 900, 7, lo, hi, 192); CHECK(filled() >= 190 && lo[191] == 55 && lo[50] == 0);
+  histColumns(own, T + 900, 1, lo, hi, 192); CHECK(filled() > 130 && filled() < 150 && *std::max_element(hi + 186, hi + 191) == 10);
+  histColumns(own, T + 900, 30, lo, hi, 192); CHECK(filled() > 42 && filled() < 48 && hi[100] < lo[100]);
+  histColumns(own, T + 40 * 86400, 7, lo, hi, 192); CHECK(filled() == 0);
+
+  // plik aktualizacji: program, obraz fabryczny, obcy uklad, obcy program, plik uciety, przypadkowy
+  auto app = [](int chip, const char *mark) { std::string a(150000, 'x'); a[0] = (char)0xE9; a[12] = (char)chip; a[13] = 0; memcpy(&a[32], "\x32\x54\xCD\xAB", 4);
+    if (mark) { memcpy(&a[70000], "SUPLAWATCH-FW:", 15); memcpy(&a[90001], mark, strlen(mark) + 1); } return a; };
+  auto run = [](const std::string &f, int k, std::string &o, std::string &ver) { FwStream s; o.clear(); FwStream::Err e = FwStream::OK;
+    for (size_t i = 0; i < f.size() && e == FwStream::OK; i += k) e = s.feed((const uint8_t *)f.data() + i, (int)std::min((size_t)k, f.size() - i), [](const uint8_t *d, int n, void *c) { ((std::string *)c)->append((const char *)d, n); return true; }, &o);
+    ver = s.version; return e == FwStream::OK ? s.finish() : e; };
+  std::string good = app(13, "SUPLAWATCH-FW:1.1.0"), boot(0x10000, (char)0xFF), o, ver;
+  boot[0] = (char)0xE9; boot[12] = 13; boot[13] = 0;
+  for (int k : {1, 35, 36, 37, 1436, 65536}) {
+    CHECK(run(good, k, o, ver) == FwStream::OK && o == good && ver == "1.1.0");
+    CHECK(run(boot + good, k, o, ver) == FwStream::OK && o == good && ver == "1.1.0");
+  }
+  CHECK(run(app(9, "SUPLAWATCH-FW:1.1.0"), 1436, o, ver) == FwStream::WRONG_CHIP && o.empty());
+  CHECK(run(app(13, nullptr), 1436, o, ver) == FwStream::NOT_OURS && run("PK abc" + std::string(5000, 'z'), 1436, o, ver) == FwStream::NOT_IMAGE && o.empty());
+  CHECK(run(boot, 1436, o, ver) == FwStream::INCOMPLETE && run(good.substr(0, 60000), 1436, o, ver) == FwStream::INCOMPLETE && run(boot + boot, 1436, o, ver) == FwStream::NO_APP && o.empty());
+
+  // nazwy plikow z nagraniami
+  char fn[80];
+  ttsSdName(0x1122334455667788ULL, "Oświetlenie podjazdu zostało zapalone.", fn, sizeof(fn));
+  CHECK(!strcmp(fn, "/tts/Oswietlenie_podjazdu_zostalo_zapalone_55667788.mp3"));
+  ttsSdName(1, "../a/b: \"x\" żółć – 😀 bardzo długa nazwa kanału, która się nie mieści w limicie", fn, sizeof(fn));
+  CHECK(strlen(fn) < 70 && !strstr(fn, "..") && !strstr(fn + 5, "/") && !strstr(fn, "\""));
+  CHECK(ttsHash("az", "Zofia", "a") != ttsHash("az", "Marek", "a") && ttsHash("az", "Zofia", "a") != ttsHash("el", "Zofia", "a"));
+
+  // odbior HTTP w kawalkach dowolnej wielkosci
+  for (int k : {1, 3, 7, 1000}) {
+    CHECK(http("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabcde", k, 200, "abcde", true));
+    CHECK(http("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0a;x=1\r\n0123456789\r\n0\r\n\r\n", k, 200, "abc0123456789", true));
+    CHECK(http("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab", k, 200, "ab", false));
+    CHECK(http("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc", k, 200, "abc", false));
+    CHECK(http("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n", k, 401, "", true));
+  }
+  printf("%d sprawdzen, bledow: %d\n", total, bad);
+  return bad ? 1 : 0;
+}

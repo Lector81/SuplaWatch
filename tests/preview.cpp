@@ -1,0 +1,165 @@
+// Podglad ekranow panelu na komputerze: ten sam ui.cpp co na plytce, dane przykladowe. Zapisuje pliki PPM.
+#include <Arduino_GFX_Library.h>
+#include "config.h"
+#include "ui.h"
+#include "history.h"
+#include <time.h>
+uint32_t fakeMs = 1000;
+int fakeBacklight = 0;
+uint16_t screen[284][240];
+Config cfg;
+SuplaStatus suplaStatus = {SL_OK, 0, 0, 1, ""};
+
+struct Demo { int func; const char *name; uint8_t v0; int sub0, sub1; bool online, sensor; };
+int viewIndex();
+static Demo demo[] = {{20, "Brama wjazdowa", 0, 1, 0, true, true}, {30, "Brama garażowa", 0, 0, 0, true, true}, {10, "Furtka", 0, 1, 0, true, true},
+  {140, "Światło na podjeździe", 1, 0, 0, true, false}, {40, "Temperatura na zewnątrz", 0, 0, 0, true, false}, {110, "Rolety w salonie", 40, 0, 0, true, false},
+  {180, "Lampa w kuchni", 65, 0, 0, true, false}, {130, "Pompa ogrodowa", 0, 0, 0, false, false}, {45, "Piwnica", 0, 0, 0, true, false}, {420, "Ogrzewanie salon", 1, 0, 0, true, false}, {60, "Czujnik bramy", 0, 0, 0, true, false}, {20, "Brama bez czujnika", 0, 0, 0, true, false}};
+static int hvSet = 2150, hvMode = 2, hvFlags = 1 | 4;
+
+bool suplaUsedGet(int i, SuplaUsed &o) {
+  memset(&o, 0, sizeof(o));
+  if (i < 0 || i >= cfg.chCount) return false;
+  const Demo &d = demo[i];
+  SuplaChannel c;
+  memset(&c, 0, sizeof(c));
+  c.func = d.func; c.online = d.online; c.hasSensor = d.sensor; c.sub0 = d.sub0; c.sub1 = d.sub1; c.value[0] = d.v0;
+  if (d.func == 40) { double t = -2.5; memcpy(c.value, &t, 8); }
+  if (d.func == 45) { int32_t t[2] = {11300, 62000}; memcpy(c.value, t, 8); }
+  if (d.func == 420) { c.value[1] = hvMode; int16_t v[3] = {(int16_t)hvSet, 0, (int16_t)hvFlags}; memcpy(c.value + 2, v, 6); }
+  o.known = true; o.func = d.func; o.event = chanEvent(c, false); o.kind = chanKind(d.func); o.offline = !d.online; o.icon = chanIcon(c, false);
+  chanStateText(c, false, o.state, sizeof(o.state), o.color);
+  chanBrief(c, o.state, o.brief, sizeof(o.brief));
+  snprintf(o.name, sizeof(o.name), "%s", d.name);
+  o.hasTemp = chanTemperature(c, o.temp);
+  o.pos = chanLevel(c); o.set = chanSetpoint(c); o.mode = chanHvacMode(c); o.screen = cfg.ch[i].screen >= 0 ? cfg.ch[i].screen > 0 : chanScreenDefault(d.func);
+  if (d.func == 420) { o.hasTemp = true; o.temp = 20.8f; snprintf(o.brief, sizeof(o.brief), "20,8 °C"); }
+  return true;
+}
+#include "histring.h"
+static HistFile hf;
+static HistState hst = HS_IDLE;
+static uint32_t hrev = 1, reqs = 0, reqDays = 0;
+uint32_t historyRev() { return hrev; }
+HistState historyState(uint32_t) { return hst; }
+void historyRequest(uint32_t, int d) { reqs++; reqDays = d; hst = HS_LOADING; hrev++; }
+void historyColumns(uint32_t, uint32_t now, int days, int16_t *lo, int16_t *hi, int n) {
+  auto f = [&](double t) { return (int16_t)(15 + 40 * sin(t * 6.2832 / 86400) + 30 * sin(t / 300000.0) + 6 * sin(t / 4000.0)); };
+  hf.clear();
+  for (uint32_t s = now / 1800 - 1439; s <= now / 1800; s++) if (s < now / 1800 - 120 || s > now / 1800 - 108) hf.coarse.put(s, f(s * 1800.0));
+  for (uint32_t s = now / 600 - 143; s <= now / 600; s++) hf.fine.put(s, f(s * 600.0));
+  histColumns(hf, now, days, lo, hi, n);
+}
+#include "updater.h"
+static UpdState ust = UP_IDLE; static uint32_t urev = 1; static int upct = 0, uchk = 0, uins = 0;
+UpdState updaterState() { return ust; }
+uint32_t updaterRev() { return urev; }
+String updaterVersion() { return "1.3.0"; }
+String updaterMessage() { return "Na serwerze nie ma pliku aktualizacji."; }
+int updaterPercent() { return upct; }
+void updaterCheck() { uchk++; }
+void updaterInstall() { uins++; }
+static UiAction lastAct;
+static void save(const char *f) {
+  FILE *p = fopen(f, "wb");
+  fprintf(p, "P6 240 284 255\n");
+  for (auto &r : screen) for (uint16_t c : r) { uint8_t b[3] = {(uint8_t)((c >> 11) * 255 / 31), (uint8_t)(((c >> 5) & 63) * 255 / 63), (uint8_t)((c & 31) * 255 / 31)}; fwrite(b, 1, 3, p); }
+  fclose(p);
+}
+static int tx = 120;
+static int run(int ms, bool down = false, int y = 0) { int f = -1; for (int t = 0; t < ms; t += 10) { fakeMs += 10; UiAction a; if (uiTick(down, tx, y, a)) { f = a.used; lastAct = a; } } return f; }
+
+int main() {
+  cfg.chCount = 9;
+  uiBegin();
+  UiModel m;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
+  m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
+  m.linkColor = C_YELLOW;
+  m.rows[0] = {"WI-FI", "Dom", C_GREEN}; m.rows[1] = {"ADRES PANELU", "http://192.168.1.57", C_GREEN}; m.rows[2] = {"SERWER SUPLA", "łączenie...", C_YELLOW};
+  uiRender(m); save("1_start.ppm");
+  m.linkColor = C_GREEN; m.linkText = "SUPLA"; m.clock = "18:52"; m.rows[2] = {"SERWER SUPLA", "połączono", C_GREEN};
+  uiRender(m); save("2_boot.ppm");
+  m.showStatus = false; uiRender(m); run(100); save("3_lista.ppm");
+  for (int y = 240; y > 60; y -= 6) run(20, true, y);
+  run(60, true, 60); run(300); save("4_przewiniete.ppm");
+  for (int y = 60; y < 280; y += 4) run(10, true, y);
+  run(1500);
+  run(750, true, 130); save("5_przytrzymanie.ppm");
+  int f = run(400, true, 130);
+  run(50);
+  printf("akcja dla kanalu: %d\n", f);
+  demo[1].sub1 = 1; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m);
+  uiToast("Brama garażowa: wysłano otwórz/zamknij"); run(100); save("6_komunikat.ppm"); run(6000);
+  for (int y = 270; y > 60; y -= 5) run(10, true, y);
+  run(60, true, 60); run(600); uiToast("Piwnica: włączono"); run(100); save("6b_komunikat.ppm"); run(6000); save("6c_po.ppm");
+  for (int y = 50; y < 280; y += 3) run(10, true, y);
+  run(2000);
+  // osobne ekrany: kazdy kanal po kolei
+  cfg.chCount = 12;
+  for (int i = 0; i < 12; i++) cfg.ch[i].screen = 1;
+  suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(6000);
+  auto back = [&] { tx = 120; for (int y = 278; y > 190; y -= 11) run(10, true, y); run(60); };
+  auto open = [&](int i) {     // przewin na poczatek, potem do kanalu i dotknij
+    for (int k = 0; k < 4; k++) { for (int y = 60; y < 270; y += 7) run(10, true, y); run(300, true, 270); run(50); }
+    int y = 38 + i * 66 + 30, sc = 0;
+    while (y - sc > 250) { for (int t = 250; t >= 100; t -= 5) run(10, true, t); run(300, true, 100); run(50); sc += 140; }
+    run(120, true, y - sc); run(80);
+    if (viewIndex() != i) printf("BLAD: kanal %d, otwarto %d\n", i, viewIndex());
+  };
+  const char *nm[] = {"s_brama", "s_garaz", "s_furtka", "s_swiatlo", "s_temp", "s_roleta", "s_sciemniacz", "s_offline", "s_piwnica", "s_termostat", "s_czujnik", "s_bezczujnika"};
+  for (int i = 0; i < 12; i++) { open(i); char f[40]; snprintf(f, sizeof(f), "%s.ppm", nm[i]); save(f); back(); if (viewIndex() >= 0) printf("BLAD: gest powrotu, kanal %d\n", i); }
+  auto tap = [&](int x, int y, int ms = 60) { tx = x; lastAct = {-1, OP_HOLD, 0}; run(ms, true, y); run(60); return lastAct; };
+  auto say = [&](const char *t, bool ok) { printf("%s: %s\n", t, ok ? "ok" : "BLAD"); };
+  open(0); UiAction q = tap(45, 210); say("brama otworz", q.used == 0 && q.op == OP_A); q = tap(120, 210); say("brama impuls", q.used == 0 && q.op == OP_HOLD); q = tap(195, 210); say("brama zamknij", q.op == OP_B && q.used == 0); back();
+  open(2); q = tap(120, 210); say("furtka", q.used == 2 && q.op == OP_A); back();
+  open(3); q = tap(180, 210); say("swiatlo wylacz", q.used == 3 && q.op == OP_B); back();
+  open(5); lastAct = {-1, OP_HOLD, 0}; tx = 120; run(100, true, 210); say("stop bez puszczania", lastAct.used == 5 && lastAct.op == OP_STOP); run(60);
+  lastAct = {-1, OP_HOLD, 0}; for (int y = 235; y > 150; y -= 14) run(10, true, y); run(60); say("gest od przycisku nic nie wysyla", lastAct.used == -1 && viewIndex() < 0);
+  open(5); tx = 60; run(50, true, 118); for (tx = 60; tx < 168; tx += 4) run(10, true, 118); save("s_suwak.ppm"); run(50); say("suwak rolety", lastAct.op == OP_SET && lastAct.param == 75); save("s_cel.ppm"); back();
+  open(6); tx = 60; lastAct = {-1, OP_HOLD, 0}; run(50, true, 118); run(50, true, 270); run(50); say("rezygnacja z suwaka", lastAct.used == -1); back();
+  open(9); lastAct = {-1, OP_HOLD, 0}; for (int k = 0; k < 3; k++) { tx = 200; run(50, true, 135); run(60); } save("s_term_plus.ppm"); say("termostat czeka na kolejne dotkniecia", lastAct.used == -1);
+  run(1000); say("termostat +1,5", lastAct.op == OP_TEMP && lastAct.param == 230); hvSet = 2300; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(100);
+  tx = 40; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; back(); say("wyjscie nie gubi zmiany", lastAct.op == OP_TEMP && lastAct.param == 225 && viewIndex() < 0);
+  open(9); q = tap(195, 210); say("termostat program", q.op == OP_PROGRAM); q = tap(45, 210); say("termostat wylacz", q.op == OP_B); back();
+  // gest od gory: ekran stanu
+  {
+    run(300); uiRender(m); run(100);
+    static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
+    auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto pullDown = [&] { tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); };
+    for (int y = 8; y < 60; y += 12) run(10, true, y); save("k_w_ruchu.ppm"); for (int y = 60; y < 120; y += 12) run(10, true, y);
+    run(200); say("gest od gory rozwija ekran stanu", !same()); save("k_stan.ppm");
+    run(2500); say("po 2,5 s nadal widoczny", !same()); run(1000); save("k_po.ppm"); say("po 3 s sam sie zwija", same());
+    pullDown(); run(300); for (int y = 270; y > 150; y -= 11) run(10, true, y); run(300); say("gest od dolu zwija od razu", same());
+    lastAct = {-1, OP_HOLD, 0}; pullDown(); run(300); run(1000, true, 150); run(3500); say("przytrzymanie na ekranie stanu nie steruje", lastAct.used == -1 && same());
+    pullDown(); run(1500, true, 130); run(3500); say("palec trzymany po gescie nie steruje", lastAct.used == -1 && same());
+    for (int y = 90; y < 200; y += 10) run(10, true, y); run(100); say("przewijanie listy w dol nie otwiera", viewIndex() < 0); run(4000);
+    open(5); memcpy(before, screen, sizeof(screen)); pullDown(); run(300); say("dziala tez na ekranie kanalu", !same()); run(4000); say("wraca na ekran kanalu", same() && viewIndex() == 5); back();
+    pullDown(); run(300); m.showStatus = true; uiRender(m); run(100); m.showStatus = false; uiRender(m); run(200); 
+    // klawisz BOOT: strona aktualizacji
+    run(4000); memcpy(before, screen, sizeof(screen));
+    uiShowUpdate(true); run(50); uiRender(m); save("a_sprawdz.ppm");
+    tap(120, 210); say("Sprawdz", uchk == 1 && uins == 0); ust = UP_CHECKING; urev++; run(50); save("a_sprawdzam.ppm"); tap(120, 210); say("w trakcie przycisk nieaktywny", uchk == 1);
+    ust = UP_CURRENT; urev++; run(50); save("a_aktualna.ppm"); ust = UP_ERROR; urev++; run(50); save("a_blad.ppm");
+    ust = UP_AVAILABLE; urev++; run(50); save("a_dostepna.ppm");
+    for (int y = 235; y > 150; y -= 14) run(10, true, y); run(60); uiRender(m); run(100); say("gest w gore zamyka, nie instaluje", !uiUpdateOpen() && uins == 0 && same());
+    uiShowUpdate(true); run(50); tap(120, 210); say("Aktualizuj", uins == 1 && uchk == 1); ust = UP_DOWNLOADING; upct = 42; urev++; run(50); save("a_pobieram.ppm");
+    run(90000); say("podczas pobierania strona zostaje", uiUpdateOpen()); ust = UP_DONE; upct = 100; urev++; run(50); save("a_gotowe.ppm");
+    ust = UP_IDLE; urev++; run(61000); uiRender(m); run(100); say("po minucie bezczynnosci wraca", !uiUpdateOpen() && same());
+  }
+  uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
+  open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");
+  tap(120, 150); hst = HS_IDLE; hrev++; run(60); say("dotkniecie: 30 dni", reqDays == 30); save("w_30.ppm"); tap(120, 150); hst = HS_FAILED; hrev++; run(60); say("dotkniecie: 24 h", reqDays == 1); save("w_1.ppm");
+  uint32_t r0 = reqs; back(); say("gest na wykresie nie przelacza okresu", reqs == r0 && viewIndex() < 0);
+  open(7); q = tap(60, 210); say("offline nic nie wysyla", q.used == -1); run(61000); say("powrot po minucie", viewIndex() < 0);
+  cfg.touchAct = false; open(0); q = tap(45, 210); say("sterowanie wylaczone", q.used == -1); save("s_wylaczone.ppm"); back(); cfg.touchAct = true;
+  for (int i = 0; i < 12; i++) cfg.ch[i].screen = 0;
+  for (int k = 0; k < 4; k++) { for (int y = 60; y < 270; y += 7) run(10, true, y); run(300, true, 270); run(50); }
+  q = tap(120, 70); say("bez ekranu: dotkniecie nic nie robi", q.used == -1 && viewIndex() < 0); q = tap(120, 70, 1100); say("bez ekranu: przytrzymanie steruje", q.used == 0 && q.op == OP_HOLD);
+  cfg.chCount = 9;
+  suplaStatus.link = SL_ERROR; m.linkColor = C_RED; m.linkText = "brak połączenia"; uiRender(m); run(6000); save("7_rozlaczony.ppm");
+  m.showStatus = true; m.rows[2] = {"SERWER SUPLA", "nie można połączyć z svr5.supla.org:2016", C_RED}; uiRender(m); save("9_utrata.ppm"); m.showStatus = false; suplaStatus.link = SL_OK; cfg.chCount = 0; m.linkColor = C_GREEN; m.linkText = "SUPLA"; m.empty = "Wybierz kanały na stronie http://192.168.1.57"; uiRender(m); run(100); save("8_brak_kanalow.ppm");
+  return 0;
+}

@@ -1,0 +1,913 @@
+#include "ui.h"
+#include "config.h"
+#include "icons.h"
+#include "history.h"
+#include "updater.h"
+#include "version.h"
+#include <time.h>
+#include "touchlist.h"
+#include <Arduino_GFX_Library.h>
+#include "pl_fonts.h"
+
+// Piny wg oficjalnej wiki Waveshare dla ESP32-C6-Touch-LCD-1.83 (demo 06_gfx_helloworld)
+#define LCD_SCK 1
+#define LCD_DIN 2
+#define LCD_DC 3
+#define LCD_RST 4
+#define LCD_CS 5
+#define LCD_BL 6
+
+static const int W = 240, H = 284;
+static Arduino_DataBus *bus = new Arduino_HWSPI(LCD_DC, LCD_CS, LCD_SCK, LCD_DIN);
+static Arduino_GFX *gfx = new Arduino_ST7789(bus, LCD_RST, 0 /* rotation */, true /* IPS */, W, H);
+
+// ---------------- Rysowanie paskami ----------------
+// Kazdy fragment ekranu skladany jest w pasku 240x20 (9,6 KB) i wysylany w calosci - bez migotania i bez bufora calego ekranu.
+static const int STRIP = 20;
+static uint16_t strip[W * STRIP];
+static int oy = 0;                        // przesuniecie rysunku w pionie (zsuwany ekran stanu)
+static int sTop = 0, sBot = 0;            // wiersze ekranu objete paskiem
+
+static inline uint16_t mix(uint16_t bg, uint16_t fg, int a) {   // a = 0..15
+  int r = ((bg >> 11) * (15 - a) + (fg >> 11) * a) / 15;
+  int g = (((bg >> 5) & 63) * (15 - a) + ((fg >> 5) & 63) * a) / 15;
+  int b = ((bg & 31) * (15 - a) + (fg & 31) * a) / 15;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static void fillRect(int x, int y, int w, int h, uint16_t c) {
+  y += oy;
+  int x1 = x + w > W ? W : x + w, y1 = y + h > sBot ? sBot : y + h;
+  if (x < 0) x = 0;
+  if (y < sTop) y = sTop;
+  for (; y < y1; y++)
+    for (int i = x; i < x1; i++) strip[(y - sTop) * W + i] = c;
+}
+
+// Zaokraglony prostokat; fillTo = do ktorego piksela (od lewej) uzyc koloru c2 (pasek postepu)
+static void roundRect(int x, int y, int w, int h, int r, uint16_t c, int fillTo = 0, uint16_t c2 = 0) {
+  int y0 = y + oy < sTop ? sTop - oy : y, y1 = y + h + oy > sBot ? sBot - oy : y + h;
+  for (int j = y0; j < y1; j++) {
+    int e = j - y < r ? r - (j - y) : (y + h - 1 - j < r ? r - (y + h - 1 - j) : 0), in = 0;
+    if (e > 0) in = r - (int)(sqrtf((float)(r * r - (e - 0.5f) * (e - 0.5f))) + 0.5f);
+    if (fillTo > in) fillRect(x + in, j, fillTo - in - (fillTo > w - in ? fillTo - (w - in) : 0), 1, c2);
+    int s = fillTo > in ? fillTo : in;
+    if (s < w - in) fillRect(x + s, j, w - in - s, 1, c);
+  }
+}
+
+static void mask(const Mask &m, int x, int y, uint16_t c) {
+  int stride = (m.w + 1) / 2;
+  for (int j = 0; j < m.h; j++) {
+    int sy = y + j + oy;
+    if (sy < sTop || sy >= sBot) continue;
+    const uint8_t *row = m.data + j * stride;
+    uint16_t *d = &strip[(sy - sTop) * W];
+    for (int i = 0; i < m.w; i++) {
+      int a = (i & 1) ? row[i >> 1] & 15 : row[i >> 1] >> 4;
+      if (a && x + i >= 0 && x + i < W) d[x + i] = mix(d[x + i], c, a);
+    }
+  }
+}
+
+// UTF-8 -> kody czcionki: ASCII bez zmian, polskie znaki 0x80-0x91 (pl_fonts.h), stopien 0x92, inne znaki -> '?'
+static int nextCode(const char *&p) {
+  static const char pl[] = "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ";
+  uint8_t c = (uint8_t)*p++;
+  if (c < 0x80) return c >= 0x20 && c < 0x7F ? c : ' ';
+  int len = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+  int code = '?';
+  if (len == 2 && *p) {
+    if (c == 0xC2 && (uint8_t)*p == 0xB0) code = 0x92;
+    for (int k = 0; k < 18; k++)
+      if (pl[k * 2] == (char)c && pl[k * 2 + 1] == *p) { code = 0x80 + k; break; }
+  }
+  for (int i = 1; i < len && *p; i++) p++;
+  return code;
+}
+
+static int degreeR(const GFXfont &f) { return f.yAdvance / 9 + 1; }
+static int advance(const GFXfont &f, int code) {
+  if (code == 0x92) return 2 * degreeR(f) + 3;
+  return code >= f.first && code <= f.last ? f.glyph[code - f.first].xAdvance : 0;
+}
+static int widthOf(const GFXfont &f, const char *s) {
+  int w = 0;
+  while (*s) w += advance(f, nextCode(s));
+  return w;
+}
+
+// y = linia bazowa. maxW > 0: za dlugi tekst konczy sie kropkami.
+static void text(int x, int y, const GFXfont &f, uint16_t c, const char *s, int maxW = 0) {
+  if (y + oy + f.yAdvance / 2 < sTop || y + oy - f.yAdvance > sBot) return;
+  bool cut = maxW > 0 && widthOf(f, s) > maxW;
+  int limit = cut ? x + maxW - 3 * advance(f, '.') : 100000;
+  while (*s) {
+    int code = nextCode(s);
+    if (x + advance(f, code) > limit) { text(x, y, f, c, "..."); return; }
+    if (code == 0x92) {
+      int r = degreeR(f), cy = y - f.yAdvance * 11 / 20;
+      for (int j = -r; j <= r; j++)
+        for (int i = -r; i <= r; i++) {
+          int d = i * i + j * j;
+          if (d <= r * r + 1 && d >= (r - 1) * (r - 1)) fillRect(x + r + i, cy + j, 1, 1, c);
+        }
+    } else if (code >= f.first && code <= f.last) {
+      const GFXglyph &g = f.glyph[code - f.first];
+      const uint8_t *b = f.bitmap + g.bitmapOffset;
+      int bit = 0;
+      for (int j = 0; j < g.height; j++)
+        for (int i = 0; i < g.width; i++, bit++)
+          if (b[bit >> 3] & (0x80 >> (bit & 7))) fillRect(x + g.xOffset + i, y + g.yOffset + j, 1, 1, c);
+    }
+    x += advance(f, code);
+  }
+}
+static void textC(int y, const GFXfont &f, uint16_t c, const char *s) {
+  int w = widthOf(f, s);
+  if (w > W - 24) text(12, y, f, c, s, W - 24);
+  else text((W - w) / 2, y, f, c, s);
+}
+
+// Lamie tekst na linie o szerokosci maks. maxW pikseli (na spacjach; za dlugie slowo dzielone w dowolnym miejscu)
+static int wrapLines(const String &s, int maxW, const GFXfont &f, String out[], int maxLines) {
+  int line = 0;
+  String cur;
+  size_t i = 0;
+  while (i < s.length() && line < maxLines) {
+    int sp = s.indexOf(' ', i);
+    String word = (sp < 0) ? s.substring(i) : s.substring(i, sp);
+    i = (sp < 0) ? s.length() : sp + 1;
+    while (widthOf(f, word.c_str()) > maxW && word.length() > 1) {
+      int n = word.length();
+      while (n > 1 && widthOf(f, word.substring(0, n).c_str()) > maxW) {
+        n--;
+        while (n > 1 && ((uint8_t)word[n] & 0xC0) == 0x80) n--;   // nie tnij w srodku znaku UTF-8
+      }
+      if (cur.length()) { out[line++] = cur; cur = ""; if (line >= maxLines) return line; }
+      out[line++] = word.substring(0, n);
+      word = word.substring(n);
+      if (line >= maxLines) return line;
+    }
+    String trial = cur.length() ? cur + " " + word : word;
+    if (cur.length() && widthOf(f, trial.c_str()) > maxW) {
+      out[line++] = cur;
+      cur = word;
+    } else {
+      cur = trial;
+    }
+  }
+  if (line < maxLines && cur.length()) out[line++] = cur;
+  return line;
+}
+
+template <typename F> static void paint(int y, int h, F draw) {
+  for (int s = y; s < y + h; s += STRIP) {
+    sTop = s;
+    sBot = s + STRIP > y + h ? y + h : s + STRIP;
+    memset(strip, 0, sizeof(strip));
+    draw();
+    gfx->draw16bitRGBBitmap(0, sTop, strip, W, sBot - sTop);
+  }
+}
+
+// ---------------- Ekrany ----------------
+static const int HEAD_H = 38;
+static const int CARD_H = 60, CARD_GAP = 6;
+static const uint32_t TOAST_MS = 5000;
+#define C_CARD 0x18E4
+#define C_HOLD 0x2B53
+#define C_TOAST 0x31C9
+
+static UiModel cur;
+static bool first = true, dirtyList = true, dirtyHead = true;
+static uint32_t seenRev = 0;
+static String toast;
+static uint32_t toastAt = 0;
+static TouchList list;
+static Dimmer dimmer;
+static int shownScroll = -1, shownPressed = -1, shownProgress = 0;
+static uint32_t lastFrame = 0;
+
+// Osobny ekran kanalu (dotkniecie na liscie): sterowanie wg funkcji, termostat albo wykres temperatury
+enum View : uint8_t { V_LIST, V_CONTROL, V_HVAC, V_CHART };
+static View view = V_LIST;
+static int viewCh = 0;
+static uint32_t viewTouchAt = 0;
+static const uint32_t VIEW_IDLE_MS = 60000;   // po tym czasie bez dotyku wraca lista
+
+static View viewFor(const SuplaUsed &u) { return (u.func == 40 || u.func == 45) ? V_CHART : u.kind == CK_HVAC ? V_HVAC : V_CONTROL; }
+static bool holdable(const SuplaUsed &u) { return !u.screen && cfg.touchAct && u.kind != CK_READONLY; }
+
+static uint16_t stateColor(const SuplaUsed &u) {
+  if (suplaStatus.link != SL_OK) return C_GREY;   // bez polaczenia stan moze byc nieaktualny
+  switch (u.color) {
+    case CC_GREEN: return C_GREEN;
+    case CC_RED: return C_RED;
+    case CC_ORANGE: return C_ORANGE;
+    case CC_YELLOW: return C_YELLOW;
+    case CC_CYAN: return C_CYAN;
+    default: break;
+  }
+  // brama lub furtka bez czujnika: neutralny kolor, zeby nie udawac stanu
+  return u.known && !u.state[0] ? C_WHITE : C_GREY;
+}
+
+static void drawCard(int i, int y) {
+  SuplaUsed u;
+  if (!suplaUsedGet(i, u)) return;
+  bool held = list.pressed() == i && holdable(u);
+  bool tapped = list.pressed() == i && u.known && u.screen && shownProgress > 0;   // kanal z osobnym ekranem tylko sie podswietla
+  roundRect(8, y, 224, CARD_H, 10, tapped ? C_TOAST : C_CARD, held ? 224 * shownProgress / 100 : 0, C_HOLD);
+  mask(kIcons[u.icon], 16, y + 8, stateColor(u));
+  const int tx = 72, tw = 152;
+  if (u.brief[0]) {
+    text(tx, y + 25, kFontM, C_WHITE, u.name, tw);
+    const GFXfont &f = u.offline ? kFontM : kFontL;
+    text(tx, y + (u.offline ? 46 : 50), widthOf(f, u.brief) > tw ? kFontM : f, stateColor(u), u.brief, tw);
+  } else {
+    String l[2];
+    int n = wrapLines(u.name, tw, kFontM, l, 2);
+    if (n < 2) text(tx, y + 35, kFontM, C_WHITE, l[0].c_str(), tw);
+    else {
+      text(tx, y + 26, kFontM, C_WHITE, l[0].c_str(), tw);
+      text(tx, y + 45, kFontM, C_WHITE, l[1].c_str(), tw);
+    }
+  }
+}
+
+static bool toastOn() { return toast.length() && millis() - toastAt < TOAST_MS; }
+
+static void drawList() {
+  if (list.count == 0) {
+    String l[8];
+    int n = wrapLines(cur.empty, 200, kFontM, l, 8);
+    for (int i = 0; i < n; i++) textC(HEAD_H + 90 + (i * 2 - n) * 11, kFontM, C_WHITE, l[i].c_str());
+  }
+  int sc = list.scroll();
+  for (int i = 0; i < list.count; i++) {
+    int y = list.top + i * list.pitch - sc;
+    if (y + CARD_H > sTop && y < sBot) drawCard(i, y);
+  }
+  if (list.maxScroll() > 0) {   // wskaznik polozenia na liscie
+    int total = list.maxScroll() + list.height, bh = (list.height - 24) * list.height / total;
+    fillRect(235, list.top + 4 + (list.height - 24 - bh) * sc / list.maxScroll(), 3, bh, C_GREY);
+  }
+}
+
+// ---------------- Ekran sterowania ----------------
+static const int SL_X = 26, SL_W = 188, SL_Y = 118;        // suwak 0-100 %
+static const int BT_Y = 178, BT_H = 62;                    // rzad przyciskow
+static const int TP_Y = 108, TP_H = 56, TP_W = 56, TP_X[2] = {12, 172};   // termostat: minus i plus
+
+enum Glyph : uint8_t { G_NONE, G_UP, G_DOWN, G_STOP, G_ON, G_OFF };
+struct Btn { const char *label; Glyph g; ChanOp op; bool active; };
+struct Btns { int n; Btn b[3]; };
+
+static bool canControl(const SuplaUsed &u) { return cfg.touchAct && u.known && !u.offline && suplaStatus.link == SL_OK; }
+
+// Przyciski zalezne od funkcji i stanu kanalu
+static Btns buttonsFor(const SuplaUsed &u) {
+  switch (u.kind) {
+    case CK_GATE:
+      if (u.event == CE_NONE) return {1, {{"Otwórz / zamknij", G_NONE, OP_HOLD, false}}};       // bez czujnika: tylko impuls
+      return {3, {{"Otwórz", G_UP, OP_A, false}, {"Impuls", G_STOP, OP_HOLD, false}, {"Zamknij", G_DOWN, OP_B, false}}};
+    case CK_LOCK: return {1, {{"Otwórz", G_NONE, OP_A, false}}};
+    case CK_SWITCH: return {2, {{"Włącz", G_ON, OP_A, u.event == CE_ON}, {"Wyłącz", G_OFF, OP_B, u.event == CE_OFF}}};
+    case CK_SHUTTER: return {3, {{"Otwórz", G_UP, OP_A, false}, {"Stop", G_STOP, OP_STOP, false}, {"Zamknij", G_DOWN, OP_B, false}}};
+    case CK_VALVE: return {2, {{"Otwórz", G_NONE, OP_A, u.event == CE_ON}, {"Zamknij", G_NONE, OP_B, u.event == CE_OFF}}};
+    case CK_HVAC: return {3, {{"Wyłącz", G_OFF, OP_B, u.mode == HM_OFF}, {"Ręcznie", G_ON, OP_MANUAL, u.mode == HM_MANUAL}, {"Program", G_ON, OP_PROGRAM, u.mode == HM_PROGRAM}}};
+    default: return {0, {}};
+  }
+}
+static int btnW(int n) { return n == 1 ? 216 : n == 2 ? 104 : 70; }
+static int btnX(int n, int i) { return n == 1 ? 12 : n == 2 ? 12 + i * 112 : 10 + i * 75; }
+
+static int slDrag = -1;                 // procent pod palcem albo -1
+static int slTarget = -1;               // ustawiony cel, do czasu osiagniecia
+static uint32_t slTargetAt = 0;
+static int btDown = -1, tpDown = -1;
+static int tSet = INT16_MIN;            // termostat: nowa temperatura zadana (dziesiate), INT16_MIN = brak zmian
+static bool tSent = false;
+static uint32_t tAt = 0;
+
+static void triangle(int cx, int cy, int r, bool up, uint16_t c) {
+  for (int j = 0; j <= r; j++) fillRect(cx - j, up ? cy - r / 2 + j : cy + r / 2 - j, 2 * j + 1, 1, c);
+}
+
+// Ikona powiekszona 2x z wygladzaniem (interpolacja krycia)
+static void mask2x(const Mask &m, int x, int y, uint16_t c) {
+  int stride = (m.w + 1) / 2;
+  auto at = [&](int i, int j) -> int {
+    if (i < 0 || j < 0 || i >= m.w || j >= m.h) return 0;
+    uint8_t b = m.data[j * stride + (i >> 1)];
+    return (i & 1) ? b & 15 : b >> 4;
+  };
+  for (int j = 0; j < m.h * 2; j++) {
+    int sy = y + j;
+    if (sy < sTop || sy >= sBot) continue;
+    uint16_t *d = &strip[(sy - sTop) * W];
+    int j0 = (j - 1) >> 1, fy = (j & 1) ? 1 : 3;            // srodki pikseli przesuniete o 1/4
+    for (int i = 0; i < m.w * 2; i++) {
+      int i0 = (i - 1) >> 1, fx = (i & 1) ? 1 : 3;
+      int a = (at(i0, j0) * (4 - fx) + at(i0 + 1, j0) * fx) * (4 - fy) + (at(i0, j0 + 1) * (4 - fx) + at(i0 + 1, j0 + 1) * fx) * fy;
+      a = (a + 8) / 16;
+      if (a && x + i >= 0 && x + i < W) d[x + i] = mix(d[x + i], c, a);
+    }
+  }
+}
+
+static void drawButtons(const SuplaUsed &u, bool live) {
+  Btns k = buttonsFor(u);
+  for (int i = 0; i < k.n; i++) {
+    int x = btnX(k.n, i), bw = btnW(k.n), cx = x + bw / 2;
+    const Btn &b = k.b[i];
+    roundRect(x, BT_Y, bw, BT_H, 10, live && (btDown == i || b.active) ? C_HOLD : C_CARD);
+    uint16_t c = live ? C_WHITE : C_GREY, bg = live && (btDown == i || b.active) ? C_HOLD : C_CARD;
+    int gy = BT_Y + 21;
+    switch (b.g) {
+      case G_UP: case G_DOWN: triangle(cx, gy, 13, b.g == G_UP, c); break;
+      case G_STOP: fillRect(cx - 8, gy - 8, 16, 16, c); break;
+      case G_ON: roundRect(cx - 9, gy - 9, 18, 18, 9, c); break;
+      case G_OFF: roundRect(cx - 9, gy - 9, 18, 18, 9, c); roundRect(cx - 6, gy - 6, 12, 12, 6, bg); break;
+      default: break;
+    }
+    text(cx - widthOf(kFontM, b.label) / 2, b.g == G_NONE ? BT_Y + 37 : BT_Y + 51, kFontM, c, b.label);
+  }
+  if (k.n && !cfg.touchAct) textC(260, kFontS, C_GREY, "sterowanie wyłączone w ustawieniach");
+}
+
+static void homeBar() { roundRect(85, 275, 70, 4, 2, C_GREY); }     // podpowiedz gestu powrotu: przesun od dolu do gory
+
+static void drawControl() {
+  SuplaUsed u;
+  suplaUsedGet(viewCh, u);
+  bool live = canControl(u);
+  if (chanHasSlider(u.func)) {
+    bool shutter = u.kind == CK_SHUTTER;
+    char t[32];
+    int shown = slDrag >= 0 ? slDrag : u.pos;
+    if (u.offline || !u.known) snprintf(t, sizeof(t), "offline");
+    else if (shown < 0) snprintf(t, sizeof(t), "Pozycja nieznana");
+    else snprintf(t, sizeof(t), "%d%%", shown);
+    textC(76, u.offline || shown < 0 ? kFontM : kFontL, slDrag >= 0 ? C_CYAN : live ? C_WHITE : C_GREY, t);
+    if (slDrag < 0 && slTarget >= 0) { snprintf(t, sizeof(t), "cel %d%%", slTarget); textC(95, kFontS, C_CYAN, t); }
+    uint16_t fill = !live ? C_GREY : shutter ? C_HOLD : C_YELLOW;
+    roundRect(SL_X - 6, SL_Y - 6, SL_W + 12, 12, 6, C_CARD);
+    if (shown > 0) roundRect(SL_X - 6, SL_Y - 6, 12 + SL_W * shown / 100, 12, 6, fill);
+    if (slDrag < 0 && slTarget >= 0) fillRect(SL_X + SL_W * slTarget / 100 - 1, SL_Y - 14, 3, 28, C_CYAN);
+    if (shown >= 0) roundRect(SL_X + SL_W * shown / 100 - 14, SL_Y - 14, 28, 28, 14, live ? C_WHITE : C_GREY);
+    const char *l = shutter ? "otwarte" : "0%", *r = shutter ? "zamknięte" : "100%";
+    text(20, SL_Y + 32, kFontS, C_GREY, l);
+    text(220 - widthOf(kFontS, r), SL_Y + 32, kFontS, C_GREY, r);
+  } else {
+    bool btn = u.kind != CK_READONLY;
+    int y = btn ? 48 : 78;
+    mask2x(kIcons[u.icon], (W - 88) / 2, y, stateColor(u));
+    const char *st = u.offline ? "offline" : u.kind == CK_READONLY && u.brief[0] ? u.brief : u.state[0] ? u.state : u.known ? "stan nieznany" : "brak danych";
+    textC(y + 116, widthOf(kFontL, st) > 216 ? kFontM : kFontL, u.state[0] && !u.offline ? stateColor(u) : C_GREY, st);
+  }
+  drawButtons(u, live);
+  homeBar();
+}
+
+static void tempText(char *o, int n, int v) { snprintf(o, n, "%s%d,%d", v < 0 ? "-" : "", abs(v) / 10, abs(v) % 10); }
+
+static void drawHvac() {
+  SuplaUsed u;
+  suplaUsedGet(viewCh, u);
+  bool live = canControl(u);
+  char t[48], a[12], b[12];
+  if (u.offline || !u.known) textC(76, kFontM, C_GREY, "offline");
+  else if (u.hasTemp) { tempText(a, sizeof(a), (int)lroundf(u.temp * 10)); snprintf(t, sizeof(t), "%s °C", a); textC(74, kFontL, C_WHITE, t); }
+  else textC(74, kFontM, C_GREY, "brak pomiaru");
+  if (!u.offline) textC(93, kFontS, stateColor(u), u.mode == HM_OFF ? "wyłączony" : u.color == CC_ORANGE ? "grzeje" : u.color == CC_CYAN ? "chłodzi" : "czeka");
+
+  bool can = live && u.set.ok;
+  for (int i = 0; i < 2; i++) {
+    roundRect(TP_X[i], TP_Y, TP_W, TP_H, 10, can && tpDown == i ? C_HOLD : C_CARD);
+    uint16_t c = can ? C_WHITE : C_GREY;
+    fillRect(TP_X[i] + 18, TP_Y + 26, 21, 4, c);
+    if (i) fillRect(TP_X[i] + 26, TP_Y + 18, 4, 21, c);
+  }
+  if (u.set.ok) {
+    bool pend = tSet != INT16_MIN;
+    int lo = pend ? tSet : u.set.lo;
+    tempText(a, sizeof(a), lo);
+    if (u.set.dual) { tempText(b, sizeof(b), lo + u.set.hi - u.set.lo); snprintf(t, sizeof(t), "%s-%s", a, b); }
+    else snprintf(t, sizeof(t), "%s°", a);
+    textC(TP_Y + 14, kFontS, C_GREY, "zadana");
+    textC(TP_Y + 42, u.set.dual ? kFontM : kFontL, pend ? C_CYAN : u.mode == HM_OFF ? C_GREY : C_WHITE, t);
+  } else textC(TP_Y + 34, kFontS, C_GREY, "brak zadanej");
+  drawButtons(u, live);
+  homeBar();
+}
+
+static int hitButton(const Btns &k, int x, int y) {
+  if (y < BT_Y - 4 || y >= BT_Y + BT_H + 4) return -1;
+  for (int i = 0; i < k.n; i++) if (x >= btnX(k.n, i) - 2 && x < btnX(k.n, i) + btnW(k.n) + 3) return i;
+  return -1;
+}
+
+// Dotyk na ekranie sterowania. true = wyslij polecenie z a. swiped = palec wykonal gest powrotu (przyciski juz nie dzialaja).
+static bool controlTouch(bool down, bool edge, bool swiped, int x, int y, uint32_t now, UiAction &a) {
+  static bool sliding = false, stopSent = false;
+  static int x0 = 0, y0 = 0;
+  static uint32_t t0 = 0, repeatAt = 0;
+  int s0 = slDrag, b0 = btDown, p0 = tpDown, v0 = tSet;
+  bool send = false;
+  a.used = viewCh;
+  a.param = 0;
+  SuplaUsed u;
+  suplaUsedGet(viewCh, u);
+  Btns k = buttonsFor(u);
+  bool live = canControl(u), slider = view == V_CONTROL && chanHasSlider(u.func);
+
+  auto step = [&](int dir) {
+    int v = tSet != INT16_MIN ? tSet : u.set.lo;
+    v = dir > 0 ? (v >= 0 ? v / 5 + 1 : -((-v - 1) / 5)) * 5 : (v > 0 ? (v - 1) / 5 : -(-v / 5 + 1)) * 5;    // na siatke co 0,5 stopnia
+    int hi = u.func == 426 ? 800 : u.func == 425 ? 500 : 400, lo = u.func == 425 ? -500 : 50;
+    tSet = v < lo ? lo : v > hi ? hi : v;
+    tSent = false;
+    tAt = now;
+  };
+
+  if (edge) {
+    x0 = x; y0 = y; t0 = now;
+    stopSent = false;
+    sliding = live && slider && y >= SL_Y - 28 && y <= SL_Y + 28;
+    btDown = live && !sliding ? hitButton(k, x, y) : -1;
+    tpDown = -1;
+    if (view == V_HVAC && live && u.set.ok && y >= TP_Y - 6 && y < TP_Y + TP_H + 6) tpDown = x < TP_X[0] + TP_W + 14 ? 0 : x > TP_X[1] - 14 ? 1 : -1;
+    if (tpDown >= 0) { step(tpDown ? 1 : -1); repeatAt = now + 500; }
+  }
+  if (down) {
+    if (sliding) {
+      int p = (x - SL_X) * 100 / SL_W;
+      p = p < 0 ? 0 : p > 100 ? 100 : p;
+      slDrag = (y < SL_Y - 70 || y > SL_Y + 70) ? -1 : (p + 2) / 5 * 5;     // skok co 5 %; odsuniecie palca od suwaka = rezygnacja
+    }
+    if (btDown >= 0 && (swiped || abs(y - y0) > 14 || abs(x - x0) > 30)) btDown = -1;      // przesuniecie palca = rezygnacja
+    if (btDown >= 0 && k.b[btDown].op == OP_STOP && !stopSent && now - t0 >= 70) {          // stop nie czeka na puszczenie palca
+      a.op = OP_STOP; slTarget = -1; send = stopSent = true;
+    }
+    if (tpDown >= 0 && (swiped || abs(y - y0) > 30)) tpDown = -1;
+    if (tpDown >= 0 && (int32_t)(now - repeatAt) >= 0) { step(tpDown ? 1 : -1); repeatAt = now + 180; }
+  } else {
+    if (slDrag >= 0) { a.op = OP_SET; a.param = slDrag; slTarget = slDrag; slTargetAt = now; send = true; }
+    else if (btDown >= 0 && btDown < k.n && !stopSent) {
+      a.op = k.b[btDown].op;
+      send = true;
+      if (u.kind == CK_SHUTTER) { slTarget = a.op == OP_A ? 0 : a.op == OP_B ? 100 : -1; slTargetAt = now; }
+    }
+    slDrag = btDown = tpDown = -1;
+    sliding = false;
+  }
+  if (slTarget >= 0) {
+    int d = u.pos - slTarget;
+    if ((u.pos >= 0 && d >= -1 && d <= 1) || now - slTargetAt > 120000) { slTarget = -1; dirtyList = true; }
+  }
+  if (tSet != INT16_MIN && tpDown < 0) {
+    if (!tSent && now - tAt >= 900 && !send) {     // kilka szybkich dotkniec = jedno polecenie
+      a.op = OP_TEMP; a.param = tSet; send = tSent = true; tAt = now;
+    } else if (tSent && (u.set.lo == tSet || now - tAt > 15000)) tSet = INT16_MIN;
+  }
+  if (s0 != slDrag || b0 != btDown || p0 != tpDown || v0 != tSet || send) dirtyList = true;
+  return send;
+}
+
+// ---------------- Wykres temperatury ----------------
+static const int CH_X = 38, CH_W = 192, CH_Y = 104, CH_H = 138;
+static int16_t colLo[CH_W], colHi[CH_W];      // najmniejsza i najwieksza wartosc w kolumnie pikseli
+static int chMin = 0, chMax = 0, chStep = 0, chLo = 0, chHi = 0;   // dziesiate czesci stopnia
+static uint32_t chEnd = 0;                    // koniec osi czasu (UTC)
+static int chDays = 7;                        // pokazywany okres; dotkniecie wykresu przelacza
+static uint32_t chRev = 0;
+
+static int chartY(int v) { return CH_Y + CH_H - 1 - (int)((int32_t)(v - chMin) * (CH_H - 1) / (chMax - chMin)); }
+
+static void loadChart() {
+  SuplaUsed u;
+  suplaUsedGet(viewCh, u);
+  chEnd = (uint32_t)time(nullptr);
+  chRev = historyRev();
+  historyColumns(cfg.ch[viewCh].id, chEnd, chDays, colLo, colHi, CH_W);
+  if (u.hasTemp) {      // biezacy pomiar jako ostatni punkt
+    int v = (int)lroundf(u.temp * 10);
+    if (v < colLo[CH_W - 1]) colLo[CH_W - 1] = v;
+    if (v > colHi[CH_W - 1]) colHi[CH_W - 1] = v;
+  }
+  chLo = 32767; chHi = -32768;
+  for (int i = 0; i < CH_W; i++) {
+    if (colHi[i] < colLo[i]) continue;
+    if (colLo[i] < chLo) chLo = colLo[i];
+    if (colHi[i] > chHi) chHi = colHi[i];
+  }
+  if (chHi < chLo) { chStep = 0; return; }
+  static const int steps[] = {10, 20, 50, 100, 200, 500};
+  for (int st : steps) {
+    chStep = st;
+    chMin = (chLo >= 0 ? chLo / st : -((-chLo + st - 1) / st)) * st;
+    chMax = (chHi >= 0 ? (chHi + st - 1) / st : -(-chHi / st)) * st;
+    if (chMax - chMin < 2 * st) chMax = chMin + 2 * st;
+    if ((chMax - chMin) / st <= 5) break;
+  }
+}
+
+static void drawChart() {
+  homeBar();
+  SuplaUsed u;
+  suplaUsedGet(viewCh, u);
+  char t[48], a[12], b[12];
+  if (u.hasTemp) { tempText(a, sizeof(a), (int)lroundf(u.temp * 10)); snprintf(t, sizeof(t), "%s °C", a); text(16, 72, kFontL, C_CYAN, t); }
+  else text(16, 68, kFontM, C_GREY, u.offline ? "offline" : "brak pomiaru");
+  HistState hs = historyState(cfg.ch[viewCh].id);
+  snprintf(t, sizeof(t), "%s%s", chDays == 1 ? "24 godziny" : chDays == 7 ? "7 dni" : "30 dni", hs == HS_LOADING ? ", pobieram..." : hs == HS_FAILED ? ", zapis własny" : "");
+  text(16, 92, kFontS, hs == HS_LOADING ? C_YELLOW : C_GREY, t);
+  if (!chStep) { textC(170, kFontM, C_GREY, "Brak danych"); return; }
+  tempText(a, sizeof(a), chLo); tempText(b, sizeof(b), chHi);
+  snprintf(t, sizeof(t), "maks. %s", b); text(224 - widthOf(kFontS, t), 58, kFontS, C_GREY, t);
+  snprintf(t, sizeof(t), "min. %s", a); text(224 - widthOf(kFontS, t), 73, kFontS, C_GREY, t);
+
+  for (int v = chMin; v <= chMax; v += chStep) {
+    int y = chartY(v);
+    fillRect(CH_X, y, CH_W, 1, C_CARD);
+    snprintf(t, sizeof(t), "%d°", v / 10);
+    text(CH_X - 4 - widthOf(kFontS, t), y + 4, kFontS, C_GREY, t);
+  }
+  // os czasu: godziny (24 h), dni tygodnia (7 dni) albo daty (30 dni)
+  static const char *const day[] = {"nd", "pn", "wt", "śr", "cz", "pt", "so"};
+  int32_t span = chDays * 86400;
+  time_t start = (time_t)chEnd - span;
+  struct tm tm;
+  localtime_r(&start, &tm);
+  tm.tm_hour = tm.tm_min = tm.tm_sec = 0;
+  int stepH = chDays == 1 ? 6 : 24;
+  for (int d = 0; d < (chDays == 1 ? 9 : chDays + 2); d++) {
+    struct tm q = tm;
+    q.tm_hour = chDays == 1 ? d * stepH : 0;
+    q.tm_mday += chDays == 1 ? 0 : d;
+    q.tm_isdst = -1;
+    time_t m0 = mktime(&q);
+    if (chDays == 30 && q.tm_wday != 1) continue;                      // miesiac: linia i data w kazdy poniedzialek
+    int x = CH_X + (int)((int64_t)(m0 - start) * (CH_W - 1) / span);
+    if (x > CH_X && x < CH_X + CH_W) fillRect(x, CH_Y, 1, CH_H, C_CARD);
+    if (chDays == 7) { snprintf(t, sizeof(t), "%s", day[q.tm_wday]); x += CH_W / 14; }     // nazwa dnia na srodku doby
+    else if (chDays == 1) snprintf(t, sizeof(t), "%d:00", q.tm_hour);
+    else snprintf(t, sizeof(t), "%d.%02d", q.tm_mday, q.tm_mon + 1);
+    int tw = widthOf(kFontS, t);
+    if (x - tw / 2 >= CH_X - 8 && x + tw / 2 <= CH_X + CH_W + 2) text(x - tw / 2, CH_Y + CH_H + 14, kFontS, C_GREY, t);
+  }
+  const int join = chDays == 1 ? 6 : 2;       // najwieksza przerwa miedzy sasiednimi punktami, ktora jeszcze laczy linia
+  int prev = -1, px = 0;
+  for (int i = 0; i < CH_W; i++) {
+    if (colHi[i] < colLo[i]) continue;
+    int y0 = chartY(colHi[i]), y1 = chartY(colLo[i]);
+    if (prev >= 0 && i - px <= join) {        // polacz z poprzednim punktem, ale nie przez luke w danych
+      if (prev < y0) y0 = prev;
+      if (prev > y1) y1 = prev;
+    }
+    int mid = chartY((colHi[i] + colLo[i]) / 2);
+    if (prev >= 0 && i - px > 1 && i - px <= join) {    // rzadkie punkty: odcinek ukosny zamiast schodkow
+      for (int k = 1; k < i - px; k++) fillRect(CH_X + px + k, prev + (mid - prev) * k / (i - px) - 1, 1, 2 + abs(mid - prev) / (i - px), C_CYAN);
+      y0 = chartY(colHi[i]); y1 = chartY(colLo[i]);
+    }
+    fillRect(CH_X + i, y0 - 1, 1, y1 - y0 + 2, C_CYAN);
+    prev = mid;
+    px = i;
+  }
+  if (px == CH_W - 1) roundRect(CH_X + CH_W - 4, prev - 3, 7, 7, 3, C_WHITE);
+}
+
+static void openView(View v, int i) {
+  view = v;
+  viewCh = i;
+  viewTouchAt = millis();
+  slDrag = slTarget = btDown = tpDown = -1;
+  tSet = INT16_MIN;
+  if (v == V_CHART) { chDays = cfg.chartDays; historyRequest(cfg.ch[i].id, chDays); loadChart(); }
+  if (v == V_LIST) list.block();
+  dirtyHead = dirtyList = true;
+}
+
+static void drawHead() {
+  if (toastOn()) {     // komunikat zaslania tylko naglowek, zeby lista i stan kanalow byly caly czas widoczne
+    String l[2];
+    int n = wrapLines(toast, 204, kFontM, l, 2);
+    roundRect(8, 0, 224, HEAD_H - 2, 10, C_TOAST);
+    for (int i = 0; i < n; i++) textC(n > 1 ? 15 + i * 16 : 23, kFontM, C_WHITE, l[i].c_str());
+    return;
+  }
+  if (view != V_LIST) {
+    SuplaUsed u;
+    suplaUsedGet(viewCh, u);
+    textC(25, kFontM, C_WHITE, u.name);
+    return;
+  }
+  mask(kLogoSmall, 14, 6, C_GREEN);
+  text(50, 26, kFontM, C_WHITE, cur.linkText.c_str(), 130);
+  text(222 - widthOf(kFontM, cur.clock.c_str()), 26, kFontM, C_GREY, cur.clock.c_str());
+}
+
+static void drawStatus() {
+  mask(kLogoBig, (W - kLogoBig.w) / 2, 8, C_GREEN);
+  textC(136, kFontL, C_WHITE, cur.title.c_str());
+  int y = 152;
+  for (const UiRow &r : cur.rows) {
+    if (!r.value.length()) continue;
+    roundRect(18, y + 1, 8, 8, 4, r.color);
+    text(32, y + 9, kFontS, C_GREY, r.label.c_str());
+    String l[2];
+    int n = wrapLines(r.value, 196, kFontM, l, 2);
+    for (int i = 0; i < n; i++) text(32, y + 25 + i * 16, kFontM, C_WHITE, l[i].c_str());
+    y += 32 + (n - 1) * 16;
+  }
+  if (cur.hint.length()) textC(270, kFontS, C_GREY, cur.hint.c_str());
+}
+
+static void setBacklight(int pct) { ledcWrite(LCD_BL, 255 * pct / 100); }
+
+void uiBegin() {
+  if (!gfx->begin()) Serial.println("gfx->begin() nie powiodlo sie");
+  gfx->fillScreen(C_BLACK);
+  ledcAttach(LCD_BL, 5000, 8);
+  setBacklight(cfg.brightness);
+  list.top = HEAD_H;
+  list.height = H - HEAD_H;
+  list.pitch = CARD_H + CARD_GAP;
+  list.gap = CARD_GAP;
+  dimmer.timeoutMs = (uint32_t)cfg.dimSec * 1000UL;
+}
+
+void uiConfigChanged() {
+  dimmer.timeoutMs = (uint32_t)cfg.dimSec * 1000UL;
+  dimmer.wake(millis());
+  openView(V_LIST, 0);   // lista mogla sie zmienic pod palcem
+  dirtyList = true;
+}
+
+void uiWake() { dimmer.wake(millis()); }
+
+void uiToast(const String &msg) {
+  toast = msg;
+  toastAt = millis();
+  dirtyHead = true;
+}
+
+static int updPct = -1;
+static void drawUpdate() {
+  mask(kLogoBig, (W - kLogoBig.w) / 2, 24, C_GREEN);
+  textC(160, kFontM, C_WHITE, updPct >= 100 ? "Uruchamiam ponownie..." : "Aktualizacja");
+  roundRect(20, 180, 200, 14, 7, C_CARD);
+  if (updPct > 0) roundRect(20, 180, 14 + 186 * updPct / 100, 14, 7, C_GREEN);
+  char t[8];
+  snprintf(t, sizeof(t), "%d%%", updPct < 0 ? 0 : updPct);
+  textC(222, kFontL, C_WHITE, t);
+  textC(262, kFontS, C_GREY, "Nie wyłączaj zasilania");
+}
+void uiUpdate(int percent) {
+  updPct = percent;
+  if (percent < 0) { first = true; return; }      // nastepne uiRender() narysuje wszystko od nowa
+  dimmer.wake(millis());
+  setBacklight(cfg.brightness);
+  paint(0, H, drawUpdate);
+}
+
+// ---------------- Strona aktualizacji (klawisz BOOT) ----------------
+static bool updOpen = false, updBtnDown = false;
+static uint32_t updTouchAt = 0, updRev = 0;
+
+static const char *updButton() {       // napis na przycisku albo nullptr, gdy nie ma co nacisnac
+  switch (updaterState()) {
+    case UP_AVAILABLE: return "Aktualizuj";
+    case UP_CHECKING: case UP_DOWNLOADING: case UP_DONE: return nullptr;
+    default: return "Sprawdź";
+  }
+}
+
+static void drawUpdPage() {
+  textC(25, kFontM, C_WHITE, "Aktualizacja");
+  textC(62, kFontS, C_GREY, "zainstalowana wersja");
+  textC(90, kFontL, C_WHITE, APP_VERSION);
+  UpdState s = updaterState();
+  String t;
+  uint16_t c = C_WHITE;
+  switch (s) {
+    case UP_CHECKING: t = "Sprawdzam..."; c = C_YELLOW; break;
+    case UP_CURRENT: t = "Masz najnowszą wersję"; c = C_GREEN; break;
+    case UP_AVAILABLE: t = "Dostępna nowa wersja " + updaterVersion(); c = C_CYAN; break;
+    case UP_DOWNLOADING: t = "Pobieram wersję " + updaterVersion(); break;
+    case UP_DONE: t = "Uruchamiam ponownie..."; c = C_GREEN; break;
+    case UP_ERROR: t = updaterMessage(); c = C_ORANGE; break;
+    default: t = "Sprawdź, czy jest nowsza wersja"; c = C_GREY; break;
+  }
+  String l[4];
+  int n = wrapLines(t, 212, kFontM, l, 3);
+  for (int i = 0; i < n; i++) textC(124 + i * 18, kFontM, c, l[i].c_str());
+  if (s == UP_DOWNLOADING || s == UP_DONE) {
+    int p = updaterPercent();
+    roundRect(20, 180, 200, 14, 7, C_CARD);
+    if (p > 0) roundRect(20, 180, 14 + 186 * p / 100, 14, 7, C_GREEN);
+    char b[8];
+    snprintf(b, sizeof(b), "%d%%", p);
+    textC(222, kFontL, C_WHITE, b);
+    textC(262, kFontS, C_GREY, "Nie wyłączaj zasilania");
+    return;
+  }
+  const char *b = updButton();
+  roundRect(12, BT_Y, 216, BT_H, 10, !b ? C_CARD : updBtnDown ? C_HOLD : s == UP_AVAILABLE ? C_GREEN : C_CARD);
+  textC(BT_Y + 37, kFontM, !b ? C_GREY : s == UP_AVAILABLE && !updBtnDown ? C_BLACK : C_WHITE, b ? b : "Sprawdzam...");
+  if (cur.hint.length()) textC(262, kFontS, C_GREY, cur.hint.c_str());
+  homeBar();
+}
+
+bool uiUpdateOpen() { return updOpen; }
+void uiShowUpdate(bool on) {
+  dimmer.wake(millis());
+  updTouchAt = millis();
+  if (updOpen == on) return;
+  updOpen = on;
+  updBtnDown = false;
+  updRev = updaterRev() - 1;
+  if (!on) first = true;                // uiRender() narysuje zwykly ekran od nowa
+}
+
+// ---------------- Zsuwany ekran stanu ----------------
+static int curtain = 0, curtainTo = 0;   // ile wierszy od gory zakrywa ekran stanu: 0 = schowany, H = caly
+static uint32_t curtainAt = 0;
+static const uint32_t CURTAIN_MS = 3000;
+static bool curtainDone = false;         // czekamy na oderwanie palca po zwinieciu
+
+static void drawBody() {
+  if (view == V_LIST) drawList();
+  else if (view == V_CONTROL) drawControl();
+  else if (view == V_HVAC) drawHvac();
+  else drawChart();
+}
+static void paintCurtain() {
+  for (int s = 0; s < H;) {
+    int limit = s < curtain ? curtain : s < HEAD_H ? HEAD_H : H;       // pasek nie moze przekroczyc granicy ekranow
+    sTop = s;
+    sBot = s + STRIP > limit ? limit : s + STRIP;
+    memset(strip, 0, sizeof(strip));
+    if (s < curtain) { oy = curtain - H; drawStatus(); homeBar(); oy = 0; }
+    else if (s < HEAD_H) drawHead();
+    else drawBody();
+    gfx->draw16bitRGBBitmap(0, sTop, strip, W, sBot - sTop);
+    s = sBot;
+  }
+}
+
+static bool sameRows(const UiModel &a, const UiModel &b) {
+  for (int i = 0; i < 3; i++)
+    if (a.rows[i].label != b.rows[i].label || a.rows[i].value != b.rows[i].value || a.rows[i].color != b.rows[i].color) return false;
+  return true;
+}
+
+void uiRender(const UiModel &m) {
+  if (updPct >= 0) return;
+  bool hint = m.hint != cur.hint;
+  if (updOpen) {           // strona aktualizacji zaslania wszystko, dane zapamietaj na pozniej
+    cur = m;
+    first = false;
+    if (hint || updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
+    return;
+  }
+  bool mode = first || m.showStatus != cur.showStatus;
+  bool head = mode || m.linkColor != cur.linkColor || m.linkText != cur.linkText || m.clock != cur.clock;
+  bool status = mode || m.linkColor != cur.linkColor || m.title != cur.title || m.hint != cur.hint || !sameRows(m, cur);
+  bool body = mode || m.linkColor != cur.linkColor || m.empty != cur.empty || seenRev != suplaStatus.rev;
+  cur = m;
+  first = false;
+  seenRev = suplaStatus.rev;
+  if (cur.showStatus) {
+    if (status) paint(0, H, drawStatus);
+    dirtyList = dirtyHead = true;   // po powrocie do listy narysuj ja od nowa
+    return;
+  }
+  if (body && view == V_CHART) loadChart();
+  if (curtain == H && status) paintCurtain();      // dane na rozwinietym ekranie stanu
+  dirtyHead |= head || (body && view != V_LIST);
+  dirtyList |= body;
+}
+
+bool uiTick(bool down, int x, int y, UiAction &out) {
+  if (updPct >= 0) return false;
+  uint32_t now = millis();
+  static int level = -1;
+  bool pass = dimmer.touch(down, now);
+  int want = dimmer.dimmed() ? cfg.dimLevel : cfg.brightness;
+  if (level < 0) level = want;
+  if (level != want && now - lastFrame >= 10) {   // gasnie lagodnie, rozjasnia sie od razu
+    level = want > level ? want : level - 1;
+    setBacklight(level);
+  }
+
+  // --- strona aktualizacji
+  if (updOpen) {
+    static bool was = false, sw = false;
+    static int sy = 0, ly = 0;
+    bool busy = updaterState() == UP_DOWNLOADING || updaterState() == UP_DONE || updaterState() == UP_CHECKING;
+    if (busy) { dimmer.wake(now); updTouchAt = now; }
+    if (pass && !was) { sy = y; sw = false; updBtnDown = updButton() && y >= BT_Y && y < BT_Y + BT_H; }
+    bool b0 = updBtnDown;
+    if (pass) { ly = y; updTouchAt = now; if (abs(ly - sy) > 14) updBtnDown = false; if (sy >= 200 && sy - y >= 60) sw = true; }
+    bool released = was && !pass;
+    was = pass;
+    if (b0 != updBtnDown) updRev = updaterRev() - 1;
+    if (released && updBtnDown) {
+      updBtnDown = false;
+      if (updaterState() == UP_AVAILABLE) updaterInstall(); else updaterCheck();
+      updRev = updaterRev() - 1;
+    }
+    if (updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
+    if (!busy && ((released && sw) || now - updTouchAt > VIEW_IDLE_MS)) uiShowUpdate(false);
+    return false;
+  }
+
+  if (first || cur.showStatus) {
+    curtain = curtainTo = 0;
+    if (view != V_LIST) openView(V_LIST, 0);
+    list.cancel();
+    return false;
+  }
+  // --- ekran stanu zsuwany gestem od gory
+  {
+    static bool was = false, pull = false;
+    static int sy = 0;
+    if (pass && !was) { sy = y; pull = curtain == 0 && curtainTo == 0 && y < HEAD_H + 6; }
+    was = pass;
+    if (pull && pass && y - sy >= 40) { curtainTo = H; pull = false; list.block(); }
+    if (curtain || curtainTo) {
+      if (pass) { curtainAt = now; if (sy - y >= 40) curtainTo = 0; }                 // przesuniecie w gore zwija
+      else if (curtain == H && now - curtainAt > CURTAIN_MS) curtainTo = 0;
+      if (curtain != curtainTo) {
+        curtain += curtainTo > curtain ? 57 : -57;
+        if (curtain >= H) curtain = H;
+        if (curtain <= 0) { curtain = 0; dirtyHead = dirtyList = true; }
+        curtainAt = now;
+        paintCurtain();
+      }
+      if (curtain || curtainTo) return false;
+      list.block();                 // palec, ktory zwinal ekran, nie steruje lista
+      curtainDone = pass;
+    }
+    if (pull) { pass = false; }     // dotkniecie naglowka nie przewija listy
+    if (curtainDone) { if (pass) pass = false; else curtainDone = down; }
+  }
+  if (list.count != cfg.chCount) { list.count = cfg.chCount; list.layoutChanged(); }
+  bool act = false;
+  static bool wasDown = false, blocked = false;     // blocked: palec, ktory otworzyl ekran, musi sie najpierw oderwac
+  if (view == V_LIST) {
+    int fired = list.update(pass, y, now);
+    int hit = fired >= 0 ? fired : list.tapped;
+    SuplaUsed u;
+    if (hit >= 0 && suplaUsedGet(hit, u)) {
+      if (u.known && u.screen) { openView(viewFor(u), hit); blocked = down; }
+      else if (fired >= 0 && holdable(u)) { out = {fired, OP_HOLD, 0}; act = true; }
+    }
+  } else {
+    bool d = pass && !blocked, edge = d && !wasDown;
+    static int startY = 0, lastY = 0;
+    static bool swiped = false;
+    if (!down) blocked = false;
+    if (pass) viewTouchAt = now;
+    if (edge) { startY = y; swiped = false; }
+    if (d) lastY = y;
+    if (d && startY >= 200 && startY - y >= 60) swiped = true;      // gest powrotu: od dolu ekranu do gory
+    bool leave = !d && wasDown && swiped, wasD = wasDown;
+    wasDown = d;
+    if (view == V_CHART) {
+      if (!d && wasD && !swiped && abs(lastY - startY) < 14) {      // dotkniecie wykresu: nastepny okres
+        chDays = chDays == 1 ? 7 : chDays == 7 ? 30 : 1;
+        historyRequest(cfg.ch[viewCh].id, chDays);
+        chRev = historyRev() - 1;
+      }
+      if (chRev != historyRev()) { loadChart(); dirtyList = true; }
+    } else act = controlTouch(d, edge, swiped, x, y, now, out);
+    if (leave || now - viewTouchAt > VIEW_IDLE_MS) {
+      if (!act && tSet != INT16_MIN && !tSent) { out = {viewCh, OP_TEMP, tSet}; act = true; }   // nie zgub swiezo ustawionej temperatury
+      openView(V_LIST, 0);
+      wasDown = false;
+    }
+  }
+
+  static bool hadToast = false;
+  bool t = toastOn();
+  if (t != hadToast) { hadToast = t; dirtyHead = true; }
+  int pr = view == V_LIST && list.pressed() >= 0 ? list.progress(now) : 0;
+  if (view == V_LIST && !pr && list.heldMs(now) > 80) pr = 1;     // podswietlenie dotknietego kanalu
+  if (list.scroll() != shownScroll || pr != shownProgress || list.pressed() != shownPressed) dirtyList = true;
+  if (dirtyHead) { paint(0, HEAD_H, drawHead); dirtyHead = false; }
+  if (dirtyList && now - lastFrame >= 25) {
+    lastFrame = now;
+    shownScroll = list.scroll();
+    shownPressed = list.pressed();
+    shownProgress = pr;
+    dirtyList = false;
+    paint(HEAD_H, H - HEAD_H, drawBody);
+  }
+  return act;
+}
+
+int viewIndex() { return view == V_LIST ? -1 : viewCh; }   // do testow

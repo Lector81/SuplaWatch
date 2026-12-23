@@ -1,0 +1,76 @@
+#pragma once
+#include <Arduino.h>
+
+// Cala konfiguracja pochodzi ze strony konfiguracyjnej i jest zapisana w pamieci flash.
+// Zadne dane (Wi-Fi, serwer, token) nie sa wpisane na stale w kodzie.
+static const int MAX_USED = 16;   // ile kanalow mozna wybrac
+
+// Kanal SUPLA wybrany do pokazania na ekranie i sterowania
+struct UsedChannel {
+  uint32_t id = 0;
+  bool invert = false;     // odwroc logike czujnika
+  int8_t screen = -1;      // osobny ekran po dotknieciu: 0 = nie, 1 = tak, -1 = domyslnie dla rodzaju kanalu
+  bool announce = false;   // mowiony komunikat po zmianie stanu
+  String sayOn, sayOff;    // wlasna tresc komunikatu (otwarte/wlaczone, zamkniete/wylaczone); pusta = automatyczna
+  String phraseA;          // pierwsza komenda glosowa (otworz / wlacz / odslon), pusta = wylaczona
+  String phraseB;          // druga komenda glosowa (zamknij / wylacz / zaslon)
+};
+
+struct Config {
+  String wifiSsid;
+  String wifiPass;
+  String server;        // np. svr12.supla.org
+  String email;         // e-mail konta SUPLA Cloud (rejestracja panelu jako aplikacji klienckiej)
+  String suplaPass;     // opcjonalne haslo konta (puste = rejestracja przez okno w SUPLA Cloud)
+  uint8_t guid[16] = {0};     // tozsamosc panelu jako klienta SUPLA - generowana raz
+  uint8_t authKey[16] = {0};
+  UsedChannel ch[MAX_USED];   // kanaly wybrane na stronie, w kolejnosci wyswietlania
+  uint8_t chCount = 0;
+  bool soundOn = true;      // komunikaty glosowe z karty SD
+  uint8_t volume = 70;      // glosnosc 0-100
+  // "Otworz obie bramy": pierwsza od razu, druga po opoznieniu (0 = jednoczesnie)
+  uint32_t bothFirst = 0, bothSecond = 0;   // ID kanalow (0 = funkcja wylaczona)
+  uint16_t bothDelaySec = 10;
+  String bothPhrase;        // komenda glosowa dla obu bram (puste = wylaczona)
+  uint8_t brightness = 100; // podswietlenie 10-100 %
+  uint16_t dimSec = 60;     // po tylu sekundach bez dotyku ekran przygasa (0 = nigdy)
+  uint8_t dimLevel = 8;     // podswietlenie po przygaszeniu 0-100 %
+  uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
+  bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia
+  bool touchAct = true;     // przytrzymanie kanalu na ekranie wykonuje akcje (wylaczone = tylko przewijanie i podglad)
+  String webPass;           // haslo do strony konfiguracyjnej (nadawane przy pierwszym wejsciu)
+
+  // Synteza mowy komunikatow (tts.h)
+  uint8_t tts = 0;          // 0 = wylaczona, 1 = Azure Speech, 2 = ElevenLabs
+  bool ttsSd = false;       // nagrania: false = pamiec urzadzenia, true = karta SD
+  String azKey, azRegion = "westeurope", azVoice = "pl-PL-ZofiaNeural";
+  String elKey, elVoice = "JBFqnCBsd6RMkjVDRZzb";
+
+  // Sterowanie glosem (rozpoznawanie mowy w internecie: Groq Whisper)
+  bool voiceOn = false;     // wlacz nasluchiwanie
+  bool voiceTest = false;   // tryb testowy: rozpoznaje komendy, ale nie wysyla nic do bram
+  String sttUrl;            // wlasny serwer rozpoznawania mowy w sieci lokalnej, np. http://192.168.8.50:8000 (puste = Groq)
+  String sttToken;          // opcjonalne haslo do tego serwera
+  String groqKey;           // klucz API Groq (https://console.groq.com)
+  String voiceWake = "OK Supla";   // slowo wywolawcze (puste = bez slowa wywolawczego - niezalecane)
+};
+
+extern Config cfg;
+extern volatile uint32_t cfgGen;   // rosnie po kazdej zmianie ustawien bez restartu
+
+// Ustawienia zmienia tylko strona WWW (zadanie loop). Inne zadania czytaja teksty i liste kanalow pod ta blokada.
+// Kolejnosc: najpierw CfgLock, potem blokada migawki kanalow w supla_client.cpp.
+struct CfgLock {
+  CfgLock();
+  ~CfgLock();
+  CfgLock(const CfgLock &) = delete;
+};
+
+void configLoad();
+void configSave();
+void configErase();
+void configMarkSetupDone();  // zapisuje, ze polaczenie z SUPLA sie udalo
+void configClearWebPass();   // przytrzymanie BOOT: usuwa haslo do strony
+bool configHasWifi();
+bool configHasSupla();      // jest serwer i e-mail - mozna sie laczyc
+bool configHasChannels();   // wybrano co najmniej jeden kanal

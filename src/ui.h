@@ -1,0 +1,38 @@
+#pragma once
+#include <Arduino.h>
+#include "supla_api.h"
+
+#define C_BLACK 0x0000
+#define C_WHITE 0xFFFF
+#define C_GREEN 0x2E8A
+#define C_RED 0xF9E7
+#define C_YELLOW 0xFE60
+#define C_ORANGE 0xFC40
+#define C_GREY 0x8C71
+#define C_CYAN 0x5E9F
+
+// Ekran stanu polaczenia (po starcie, bez polaczenia i po przesunieciu palcem od gory)
+struct UiRow { String label; String value; uint16_t color; };
+
+struct UiModel {
+  uint16_t linkColor;    // stan polaczenia: zmiana odswieza liste (bez polaczenia ikony sa szare)
+  String linkText;       // krotko, w naglowku listy
+  String clock;
+  bool showStatus;       // true = ekran stanu, false = lista kanalow
+  String title;          // napis pod logo
+  UiRow rows[3];
+  String hint;           // dolna linia ekranu stanu
+  String empty;          // tekst zamiast listy, gdy nie wybrano kanalow
+};
+
+void uiBegin();
+void uiRender(const UiModel &m);           // przekazuje dane; rysuje tylko to, co sie zmienilo
+void uiToast(const String &msg);           // komunikat w miejscu naglowka przez kilka sekund
+void uiConfigChanged();                    // po zmianie ustawien bez restartu
+void uiUpdate(int percent);                // ekran aktualizacji, rysuje od razu; -1 = powrot do zwyklego ekranu
+void uiShowUpdate(bool on);                // strona aktualizacji (klawisz BOOT)
+bool uiUpdateOpen();
+void uiWake();                             // rozjasnij ekran
+struct UiAction { int used; ChanOp op; int param; };
+// Obsluga dotyku, przewijania, ekranu rolety i wykresu oraz podswietlenia. true = wykonaj polecenie z out.
+bool uiTick(bool down, int x, int y, UiAction &out);
