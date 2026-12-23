@@ -12,7 +12,12 @@
 #define C_CYAN 0x5E9F
 
 // Ekran stanu polaczenia (po starcie, bez polaczenia i po przesunieciu palcem od gory)
-struct UiRow { String label; String value; uint16_t color; };
+struct UiRow {
+  String label;
+  String value;
+  uint16_t color;
+  int8_t bars = -1;      // sila sygnalu 0-4, rysowana z prawej; -1 = brak
+};
 
 struct UiModel {
   uint16_t linkColor;    // stan polaczenia: zmiana odswieza liste (bez polaczenia ikony sa szare)

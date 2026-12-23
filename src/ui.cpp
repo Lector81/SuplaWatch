@@ -629,7 +629,11 @@ static void drawStatus() {
     roundRect(18, y + 1, 8, 8, 4, r.color);
     text(32, y + 9, kFontS, C_GREY, r.label.c_str());
     String l[2];
-    int n = wrapLines(r.value, 196, kFontM, l, 2);
+    int n = wrapLines(r.value, r.bars >= 0 ? 158 : 196, kFontM, l, 2);
+    for (int i = 0; r.bars >= 0 && i < 4; i++) {
+      int h = 5 + i * 4;
+      fillRect(196 + i * 7, y + 26 - h, 5, h, i >= r.bars ? C_CARD : r.bars >= 3 ? C_GREEN : r.bars == 2 ? C_ORANGE : C_RED);
+    }
     for (int i = 0; i < n; i++) text(32, y + 25 + i * 16, kFontM, C_WHITE, l[i].c_str());
     y += 32 + (n - 1) * 16;
   }
@@ -781,7 +785,7 @@ static void paintCurtain() {
 
 static bool sameRows(const UiModel &a, const UiModel &b) {
   for (int i = 0; i < 3; i++)
-    if (a.rows[i].label != b.rows[i].label || a.rows[i].value != b.rows[i].value || a.rows[i].color != b.rows[i].color) return false;
+    if (a.rows[i].label != b.rows[i].label || a.rows[i].value != b.rows[i].value || a.rows[i].color != b.rows[i].color || a.rows[i].bars != b.rows[i].bars) return false;
   return true;
 }
 

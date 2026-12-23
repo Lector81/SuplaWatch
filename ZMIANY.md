@@ -1,5 +1,8 @@
 # Co się zmieniło
 
+## 1.4.2
+- Ekran stanu połączenia pokazuje siłę Wi-Fi kreskami obok nazwy sieci.
+
 ## 1.4.1
 - Nadawanie nowego hasła: dokładniejsza podpowiedź, który numer i hasło z SUPLA Cloud wpisać, oraz jaśniejsze komunikaty.
 

@@ -77,12 +77,13 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.4.1 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.4.2 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
   m.rows[0] = {"WI-FI", "Dom", C_GREEN}; m.rows[1] = {"ADRES PANELU", "http://192.168.1.57", C_GREEN}; m.rows[2] = {"SERWER SUPLA", "łączenie...", C_YELLOW};
   uiRender(m); save("1_start.ppm");
+  { UiModel k = m; for (int b = 0; b <= 4; b++) { k.rows[0].bars = b; if (b == 2) k.rows[0].value = "Bardzo_dluga_nazwa_sieci_domowej"; uiRender(k); save((std::string("w_") + char('0' + b) + ".ppm").c_str()); } uiRender(m); }
   m.linkColor = C_GREEN; m.linkText = "SUPLA"; m.clock = "18:52"; m.rows[2] = {"SERWER SUPLA", "połączono", C_GREEN};
   uiRender(m); save("2_boot.ppm");
   m.showStatus = false; uiRender(m); run(100); save("3_lista.ppm");

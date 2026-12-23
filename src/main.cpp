@@ -238,6 +238,22 @@ static void bootButton() {
   }
 }
 
+// Sila Wi-Fi w kreskach 1-4: usredniona i z zapasem 2 dB przy zmianie, zeby nie skakala na granicy
+static int wifiBars() {
+  static float avg = 0;
+  static int bars = 0;
+  static const int LIMIT[] = {-76, -68, -60};        // od tylu dBm sa 2, 3 i 4 kreski
+  if (WiFi.status() != WL_CONNECTED) { avg = 0; bars = 0; return -1; }
+  int now = WiFi.RSSI();
+  if (now >= 0) return bars ? bars : 1;              // brak odczytu
+  avg = avg ? avg * 0.9f + now * 0.1f : now;
+  int up = 1, down = 1;
+  for (int l : LIMIT) { up += avg >= l + (bars ? 2 : 0); down += avg >= l - 2; }
+  if (!bars || up > bars) bars = up;
+  else if (down < bars) bars = down;
+  return bars;
+}
+
 static void render() {
   UiModel m;
   bool wifi = WiFi.status() == WL_CONNECTED;
@@ -258,6 +274,7 @@ static void render() {
     if (configHasWifi()) m.rows[2] = {"WI-FI", "brak połączenia z " + cfg.wifiSsid, C_RED};
   } else {
     m.rows[0] = {"WI-FI", wifi ? WiFi.SSID() : configHasWifi() ? "łączenie z " + cfg.wifiSsid : String("uruchamianie..."), wifi ? (uint16_t)C_GREEN : (uint16_t)C_YELLOW};
+    m.rows[0].bars = wifiBars();
     m.rows[1] = {"ADRES PANELU", wifi ? addr : String("-"), wifi ? (uint16_t)C_GREEN : (uint16_t)C_GREY};
     String srv = suplaStatus.link == SL_OK ? String("połączono") : suplaStatus.link == SL_ERROR ? suplaLinkDetail()
                : suplaStatus.link == SL_NO_CONFIG && wifi ? String("wpisz dane SUPLA na stronie") : wifi ? String("łączenie...") : String("czeka na Wi-Fi");
