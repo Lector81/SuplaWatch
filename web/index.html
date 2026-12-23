@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalator Supla Watch</title>
+<meta name="description" content="Wgraj Supla Watch na płytkę Waveshare ESP32-C6-Touch-LCD-1.83 prosto z przeglądarki.">
+<script type="module" src="esp-web-tools/install-button.js"></script>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0f1412;color:#f2f5f3;font:17px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+img{width:100%;height:auto;border-radius:14px;display:block}
+h1{font-size:2rem;line-height:1.2;margin:28px 0 6px}
+h2{font-size:1.2rem;margin:34px 0 8px}
+p,li{color:#d5ddd8}
+ol,ul{padding-left:1.3em}
+li{margin:7px 0}
+a{color:#4be070}
+.box{background:#1a211e;border:1px solid #2f3934;border-radius:14px;padding:22px;margin:24px 0}
+button{font:600 1.1rem system-ui,sans-serif;background:#2bd453;color:#07150b;border:0;border-radius:12px;padding:15px 28px;cursor:pointer}
+button:hover{background:#45e06a}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.warn{color:#ffb35c}
+small{color:#9aa6a0}
+</style>
+</head>
+<body>
+<main>
+<img src="okladka.jpg" alt="Supla Watch: lista kanałów, ekran bramy i wykres temperatury na małym panelu" width="1200" height="675">
+<h1>Instalator Supla Watch</h1>
+<p>Wgraj program na płytkę <b>Waveshare ESP32-C6-Touch-LCD-1.83</b> prosto z tej strony. Nie musisz niczego instalować na komputerze.</p>
+
+<div class="box">
+<esp-web-install-button manifest="manifest.json">
+<button slot="activate">Zainstaluj <span id="ver"></span></button>
+<span slot="unsupported" class="warn">Ta przeglądarka nie obsługuje portu USB. Otwórz stronę na komputerze w Chrome, Edge lub Operze.</span>
+<span slot="not-allowed" class="warn">Instalator działa tylko przez bezpieczne połączenie https.</span>
+</esp-web-install-button>
+<p class="warn" style="margin-bottom:0">Instalacja kasuje z płytki wszystko, także ustawienia. Jeśli masz już Supla Watch, aktualizuj go z ekranu: klawisz BOOT, „Sprawdź”, „Aktualizuj”.</p>
+</div>
+
+<h2>Instalacja krok po kroku</h2>
+<ol>
+<li>Podłącz płytkę do komputera kablem USB-C, który przesyła dane, a nie tylko ładuje.</li>
+<li>Kliknij <b>Zainstaluj</b> i wybierz z listy port płytki, zwykle „USB JTAG/serial debug unit”.</li>
+<li>W oknie po angielsku wybierz <b>Install Supla Watch</b> i potwierdź przyciskiem <b>Install</b>.</li>
+<li>Poczekaj na „Installation complete”. Nie odłączaj w tym czasie kabla.</li>
+<li>Jeśli ekran się nie włączy, odłącz płytkę i podłącz ją ponownie.</li>
+</ol>
+
+<h2>Pierwsze uruchomienie</h2>
+<ol>
+<li>Połącz telefon z siecią Wi-Fi <b>SuplaWatch-XXXX</b>, której nazwę pokaże ekran.</li>
+<li>Otwórz adres z ekranu, ustaw hasło, a potem podaj swoją sieć Wi-Fi i dane SUPLA.</li>
+</ol>
+
+<h2>Gdy coś nie działa</h2>
+<ul>
+<li><b>Nie ma portu na liście:</b> odłącz płytkę, przytrzymaj BOOT i podłącz ją z wciśniętym klawiszem. Sprawdź też inny kabel.</li>
+<li><b>Port jest zajęty:</b> zamknij inne programy, które go używają, np. PlatformIO lub Arduino IDE.</li>
+<li><b>Linux:</b> użytkownik musi mieć dostęp do portu, zwykle przez grupę <code>dialout</code>.</li>
+</ul>
+
+<p><a href="https://github.com/Lector81/SuplaWatch">Kod i pełny opis na GitHubie</a></p>
+<p><small>Supla Watch by Lector. Projekt hobbystyczny, niezwiązany oficjalnie z zespołem SUPLA. Wgrywanie: ESP Web Tools (Apache 2.0).</small></p>
+</main>
+<script>
+fetch('manifest.json').then(r => r.json()).then(m => { document.getElementById('ver').textContent = m.version }).catch(() => {})
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# Strona, z ktorej mozna wgrac najnowsze wydanie na plytke przez USB prosto z przegladarki (GitHub Pages).
+# Odswieza sie sama po kazdym udanym "Wydanie nowej wersji". Jednorazowo: Settings -> Pages -> Source: GitHub Actions.
+name: Strona instalatora
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/instalator.yml"]
+  workflow_run:
+    workflows: ["Wydanie nowej wersji"]
+    types: [completed]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: instalator
+jobs:
+  strona:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.wdrozenie.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Czy strony sa wlaczone
+        id: pages
+        run: |
+          W=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "wlaczone=$W" >> "$GITHUB_OUTPUT"
+          [ "$W" = true ] || echo "::warning::Wlacz strony: Settings - Pages - Source: GitHub Actions, potem uruchom to zadanie ponownie."
+      - uses: actions/checkout@v4
+        if: steps.pages.outputs.wlaczone == 'true'
+        with:
+          ref: main
+      - name: Skladanie strony
+        if: steps.pages.outputs.wlaczone == 'true'
+        run: |
+          TAG=$(gh release view --json tagName --jq .tagName)
+          gh release download "$TAG" -p SuplaWatch_factory_0x0.bin -D web
+          python3 tools/manifest.py web/SuplaWatch_factory_0x0.bin "${TAG#v}" web/manifest.json
+          (cd "$RUNNER_TEMP" && npm pack --silent esp-web-tools@10.5.2 && tar xzf esp-web-tools-10.5.2.tgz)
+          cp -r "$RUNNER_TEMP/package/dist/web" web/esp-web-tools
+      - uses: actions/configure-pages@v5
+        if: steps.pages.outputs.wlaczone == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outputs.wlaczone == 'true'
+        with:
+          path: web
+      - uses: actions/deploy-pages@v4
+        id: wdrozenie
+        if: steps.pages.outputs.wlaczone == 'true'

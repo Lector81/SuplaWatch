@@ -6,6 +6,13 @@ Panel łączy się z SUPLA Cloud jak aplikacja na telefonie, pokazuje wybrane ka
 > konfiguracyjna są sprawdzone na komputerze. Podstawowe działanie jest potwierdzone na płytce; termostaty, historia z Cloud i aktualizacje (z pliku i z internetu)
 > czekają na potwierdzenie na sprzęcie.
 
+## Instalacja z przeglądarki
+
+Podłącz płytkę do komputera kablem USB-C i otwórz w Chrome, Edge lub Operze: **https://lector81.github.io/SuplaWatch/**. Strona wgrywa najnowsze
+wydanie, bez instalowania programów na komputerze. Kasuje przy tym wszystko z płytki, także ustawienia.
+
+Stronę buduje zadanie „Strona instalatora” po każdym wydaniu (raz trzeba włączyć Settings → Pages → Source: GitHub Actions).
+
 ## Wgranie
 
 Wymagane: VS Code z PlatformIO albo `pip install platformio`.
