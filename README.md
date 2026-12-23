@@ -84,7 +84,7 @@ Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania 
 - **Powrót do listy:** przesuń palcem od dołu ekranu do góry albo poczekaj minutę.
 - Sterowanie dotykiem można całkiem wyłączyć na stronie „Ekran i dźwięk”; podgląd i wykresy działają nadal.
 - **Przygaszanie:** domyślnie po 60 s. Pierwszy dotyk tylko rozjaśnia ekran.
-- **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zwija się sam po 3 s albo po przesunięciu od dołu do góry.
+- **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zostaje, aż przesuniesz palcem od dołu do góry.
 - **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s usuwa hasło do strony. Nie trzymaj BOOT podczas włączania
   zasilania, bo płytka uruchomi się w trybie wgrywania.
 

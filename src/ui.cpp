@@ -180,6 +180,7 @@ static const uint32_t TOAST_MS = 5000;
 #define C_TOAST 0x31C9
 
 static UiModel cur;
+static int curtain = 0, curtainTo = 0;   // ile wierszy od gory zakrywa ekran stanu: 0 = schowany, H = caly
 static bool first = true, dirtyList = true, dirtyHead = true;
 static uint32_t seenRev = 0;
 static String toast;
@@ -667,7 +668,7 @@ static void drawUpdate() {
 }
 void uiUpdate(int percent) {
   updPct = percent;
-  if (percent < 0) { first = true; return; }      // nastepne uiRender() narysuje wszystko od nowa
+  if (percent < 0) { first = true; curtain = curtainTo = 0; return; }      // nastepne uiRender() narysuje wszystko od nowa
   dimmer.wake(millis());
   setBacklight(cfg.brightness);
   paint(0, H, drawUpdate);
@@ -729,13 +730,11 @@ void uiShowUpdate(bool on) {
   updOpen = on;
   updBtnDown = false;
   updRev = updaterRev() - 1;
+  curtain = curtainTo = 0;
   if (!on) first = true;                // uiRender() narysuje zwykly ekran od nowa
 }
 
 // ---------------- Zsuwany ekran stanu ----------------
-static int curtain = 0, curtainTo = 0;   // ile wierszy od gory zakrywa ekran stanu: 0 = schowany, H = caly
-static uint32_t curtainAt = 0;
-static const uint32_t CURTAIN_MS = 3000;
 static bool curtainDone = false;         // czekamy na oderwanie palca po zwinieciu
 
 static void drawBody() {
@@ -839,13 +838,11 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     was = pass;
     if (pull && pass && y - sy >= 40) { curtainTo = H; pull = false; list.block(); }
     if (curtain || curtainTo) {
-      if (pass) { curtainAt = now; if (sy - y >= 40) curtainTo = 0; }                 // przesuniecie w gore zwija
-      else if (curtain == H && now - curtainAt > CURTAIN_MS) curtainTo = 0;
+      if (pass && sy - y >= 40) curtainTo = 0;      // zwija tylko przesuniecie w gore (albo utrata i powrot polaczenia)
       if (curtain != curtainTo) {
         curtain += curtainTo > curtain ? 57 : -57;
         if (curtain >= H) curtain = H;
         if (curtain <= 0) { curtain = 0; dirtyHead = dirtyList = true; }
-        curtainAt = now;
         paintCurtain();
       }
       if (curtain || curtainTo) return false;
@@ -911,3 +908,4 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
 }
 
 int viewIndex() { return view == V_LIST ? -1 : viewCh; }   // do testow
+int curtainShown() { return curtain; }     // dla testow

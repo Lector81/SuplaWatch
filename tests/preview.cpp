@@ -12,6 +12,7 @@ SuplaStatus suplaStatus = {SL_OK, 0, 0, 1, ""};
 
 struct Demo { int func; const char *name; uint8_t v0; int sub0, sub1; bool online, sensor; };
 int viewIndex();
+int curtainShown();
 static Demo demo[] = {{20, "Brama wjazdowa", 0, 1, 0, true, true}, {30, "Brama garażowa", 0, 0, 0, true, true}, {10, "Furtka", 0, 1, 0, true, true},
   {140, "Światło na podjeździe", 1, 0, 0, true, false}, {40, "Temperatura na zewnątrz", 0, 0, 0, true, false}, {110, "Rolety w salonie", 40, 0, 0, true, false},
   {180, "Lampa w kuchni", 65, 0, 0, true, false}, {130, "Pompa ogrodowa", 0, 0, 0, false, false}, {45, "Piwnica", 0, 0, 0, true, false}, {420, "Ogrzewanie salon", 1, 0, 0, true, false}, {60, "Czujnik bramy", 0, 0, 0, true, false}, {20, "Brama bez czujnika", 0, 0, 0, true, false}};
@@ -131,13 +132,16 @@ int main() {
     auto pullDown = [&] { tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); };
     for (int y = 8; y < 60; y += 12) run(10, true, y); save("k_w_ruchu.ppm"); for (int y = 60; y < 120; y += 12) run(10, true, y);
     run(200); say("gest od gory rozwija ekran stanu", !same()); save("k_stan.ppm");
-    run(2500); say("po 2,5 s nadal widoczny", !same()); run(1000); save("k_po.ppm"); say("po 3 s sam sie zwija", same());
+    auto up = [&] { run(60); for (int y = 270; y > 150; y -= 11) run(10, true, y); run(300); };
+    run(30000); say("sam sie nie zwija", !same()); up(); save("k_po.ppm"); say("gest od dolu zwija", same());
     pullDown(); run(300); for (int y = 270; y > 150; y -= 11) run(10, true, y); run(300); say("gest od dolu zwija od razu", same());
-    lastAct = {-1, OP_HOLD, 0}; pullDown(); run(300); run(1000, true, 150); run(3500); say("przytrzymanie na ekranie stanu nie steruje", lastAct.used == -1 && same());
-    pullDown(); run(1500, true, 130); run(3500); say("palec trzymany po gescie nie steruje", lastAct.used == -1 && same());
+    lastAct = {-1, OP_HOLD, 0}; pullDown(); run(300); run(1000, true, 150); up(); say("przytrzymanie na ekranie stanu nie steruje", lastAct.used == -1 && same());
+    pullDown(); run(1500, true, 130); up(); say("palec trzymany po gescie nie steruje", lastAct.used == -1 && same());
     for (int y = 90; y < 200; y += 10) run(10, true, y); run(100); say("przewijanie listy w dol nie otwiera", viewIndex() < 0); run(4000);
-    open(5); memcpy(before, screen, sizeof(screen)); pullDown(); run(300); say("dziala tez na ekranie kanalu", !same()); run(4000); say("wraca na ekran kanalu", same() && viewIndex() == 5); back();
-    pullDown(); run(300); m.showStatus = true; uiRender(m); run(100); m.showStatus = false; uiRender(m); run(200); 
+    open(5); memcpy(before, screen, sizeof(screen)); pullDown(); run(300); say("dziala tez na ekranie kanalu", !same()); up(); say("wraca na ekran kanalu", same() && viewIndex() == 5); back();
+    pullDown(); run(300); m.showStatus = true; uiRender(m); run(500); up(); say("bez polaczenia ekran stanu zostaje mimo gestu", !same()); m.showStatus = false; uiRender(m); run(200); say("po powrocie polaczenia znika sam", curtainShown() == 0);
+    m.showStatus = true; uiRender(m); run(500); say("utrata polaczenia pokazuje go sama", !same()); m.showStatus = false; uiRender(m); run(200);
+    pullDown(); run(300); uiShowUpdate(true); run(100); uiRender(m); uiShowUpdate(false); uiRender(m); run(200); say("BOOT na rozwinietym ekranie stanu", curtainShown() == 0);
     // klawisz BOOT: strona aktualizacji
     run(4000); memcpy(before, screen, sizeof(screen));
     uiShowUpdate(true); run(50); uiRender(m); save("a_sprawdz.ppm");
