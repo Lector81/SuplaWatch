@@ -1,13 +1,19 @@
 # Actions -> "Wydanie nowej wersji" -> Run workflow: buduje program, podpisuje go i publikuje wydanie, z ktorego panel
 # pobiera aktualizacje. Numer wersji bierze z src/version.h.
+# Samo po zmianie numeru wersji: Settings -> Secrets and variables -> Actions -> Variables: AUTO_WYDANIE = tak.
 # Wymaga sekretu repozytorium PODPIS_KLUCZ (cala zawartosc klucza prywatnego .pem).
 name: Wydanie nowej wersji
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["src/version.h"]
 permissions:
   contents: write
 concurrency: wydanie
 jobs:
   buduj:
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_WYDANIE == 'tak'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -23,17 +29,21 @@ jobs:
           WPISANY=$(grep -oE '0x[0-9a-f]{2}' src/update_key.h | sed 's/0x//' | tr -d '\n')
           [ "$PUB" = "$WPISANY" ] || { echo "::error::Sekret PODPIS_KLUCZ nie pasuje do src/update_key.h - panele odrzucilyby te wersje."; exit 1; }
           V=$(sed -nE 's/^#define APP_VERSION "([0-9.]+)".*/\1/p' src/version.h)
-          if gh release view "v$V" >/dev/null 2>&1; then echo "::error::Wersja $V jest juz wydana - zmien numer w src/version.h."; exit 1; fi
+          if gh release view "v$V" >/dev/null 2>&1; then echo "::notice::Wersja $V jest juz wydana - nic do zrobienia."; rm "$RUNNER_TEMP/k.pem"; exit 0; fi
           echo "V=$V" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
+        if: env.V != ''
         with:
           python-version: "3.13"
       - name: Kompilacja
+        if: env.V != ''
         run: pip install platformio && pio run
       - name: Podpis
+        if: env.V != ''
         run: |
           python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin "$RUNNER_TEMP/k.pem" wydanie
           rm "$RUNNER_TEMP/k.pem"
           cp .pio/build/esp32c6/firmware.factory.bin wydanie/SuplaWatch_factory_0x0.bin
       - name: Publikacja
+        if: env.V != ''
         run: gh release create "v$V" wydanie/* --target "$GITHUB_SHA" --title "Supla Watch $V" --generate-notes
