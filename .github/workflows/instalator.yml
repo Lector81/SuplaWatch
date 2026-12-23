@@ -51,3 +51,10 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: wdrozenie
         if: steps.pages.outputs.wlaczone == 'true'
+        continue-on-error: true
+      # GitHub czasem nie widzi jeszcze pliku zapisanego chwile wczesniej
+      - name: Przerwa przed ponowieniem
+        if: steps.wdrozenie.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/deploy-pages@v4
+        if: steps.wdrozenie.outcome == 'failure'
