@@ -47,10 +47,8 @@ jobs:
       - name: Publikacja
         if: env.V != ''
         run: |
-          tools/zmiany.sh "$V" > "$RUNNER_TEMP/opis.md"
-          if [ -s "$RUNNER_TEMP/opis.md" ]; then
-            { echo "### Co się zmieniło"; cat "$RUNNER_TEMP/opis.md"; echo; echo "**Aktualizacja:** na panelu BOOT → Sprawdź → Aktualizuj."
-              echo "**Nowa płytka:** https://lector81.github.io/SuplaWatch/ (kasuje ustawienia)."; } > "$RUNNER_TEMP/n.md"
+          tools/opis_wydania.sh "$V" > "$RUNNER_TEMP/n.md"
+          if [ -s "$RUNNER_TEMP/n.md" ]; then
             gh release create "v$V" wydanie/* --target "$GITHUB_SHA" --title "Supla Watch $V" --notes-file "$RUNNER_TEMP/n.md"
           else
             echo "::warning::Brak opisu wersji $V w ZMIANY.md"

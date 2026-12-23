@@ -1,0 +1,19 @@
+# Actions -> "Uzupełnij opisy wydań" -> Run workflow: przepisuje opisy z ZMIANY.md do istniejących wydań.
+# Zmienia tylko tekst; pliki, numery i daty wydań zostają.
+name: Uzupełnij opisy wydań
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  opisy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for T in $(gh release list --limit 200 --json tagName --jq '.[].tagName'); do
+            tools/opis_wydania.sh "${T#v}" > "$RUNNER_TEMP/n.md"
+            if [ -s "$RUNNER_TEMP/n.md" ]; then gh release edit "$T" --notes-file "$RUNNER_TEMP/n.md" && echo "$T: uzupełniony"
+            else echo "$T: brak opisu w ZMIANY.md, bez zmian"; fi
+          done
