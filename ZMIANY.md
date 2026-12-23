@@ -1,0 +1,34 @@
+# Co się zmieniło
+
+## 1.3.0
+- Strona „Kanały”: duże, dobrze widoczne przyciski do zmiany kolejności na liście.
+- Ciemny wygląd pól wyboru i innych elementów strony.
+
+## 1.2.9
+- Aktualizacja uruchomiona ze strony: ekran panelu też pokazuje postęp i ewentualny błąd.
+
+## 1.2.8
+- „Odwróć logikę czujnika” jest tylko przy bramach, furtkach, drzwiach i czujnikach dwustanowych, a nie przy pomiarach.
+
+## 1.2.7
+- Usunięte gotowe nagrania MP3 dla bram. Komunikaty mówi tylko synteza mowy (Azure lub ElevenLabs).
+
+## 1.2.6
+- Wykres otwarty z ekranu termostatu nie zamyka się od razu.
+
+## 1.2.5
+- Pewniejsze rozpoznawanie dotknięć.
+- Wykres termostatu otwiera dotknięcie zmierzonej temperatury.
+
+## 1.2.4
+- Wykres temperatury dostępny z ekranu termostatu.
+
+## 1.2.3
+- Przerwane pobieranie aktualizacji jest wznawiane od miejsca przerwania.
+- Numer wersji na ekranie stanu połączenia.
+
+## 1.2.2
+- Ekran stanu połączenia zostaje, aż zwiniesz go gestem od dołu.
+
+## 1.2.1
+- Aktualizacja z internetu z ekranu panelu (klawisz BOOT) i ze strony.

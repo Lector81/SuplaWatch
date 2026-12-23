@@ -49,7 +49,7 @@ W wydaniu są dwa pliki: `SuplaWatch.bin` i podpisany opis `suplawatch.txt`. Pan
 `src/update_key.h`, więc podmieniony plik zostanie odrzucony. Klucza prywatnego nie wolno umieszczać w repozytorium; bez niego nie da się wydać
 aktualizacji dla paneli, które już działają.
 
-**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h` i wyślij zmiany do repozytorium. Potem otwórz **Actions → Wydanie nowej wersji →
+**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h`, opisz zmiany w `ZMIANY.md` i wyślij zmiany do repozytorium. Potem otwórz **Actions → Wydanie nowej wersji →
 Run workflow**. Jeśli w Settings → Secrets and variables → Actions → **Variables** ustawisz `AUTO_WYDANIE` = `tak`, GitHub zrobi to sam po każdej zmianie numeru wersji. GitHub zbuduje, podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z całą zawartością klucza prywatnego
 (Settings → Secrets and variables → Actions). Repozytorium musi być publiczne, bo panel pobiera pliki bez logowania.
 
