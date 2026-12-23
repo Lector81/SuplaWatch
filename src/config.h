@@ -38,7 +38,7 @@ struct Config {
   uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
   bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia
   bool touchAct = true;     // przytrzymanie kanalu na ekranie wykonuje akcje (wylaczone = tylko przewijanie i podglad)
-  String webPass;           // haslo do strony konfiguracyjnej (nadawane przy pierwszym wejsciu)
+  String webKey;            // sprawdzanie hasla do strony: sol i klucz (webauth.h); samego hasla panel nie zna
 
   // Synteza mowy komunikatow (tts.h)
   uint8_t tts = 0;          // 0 = wylaczona, 1 = Azure Speech, 2 = ElevenLabs
@@ -71,6 +71,7 @@ void configSave();
 void configErase();
 void configMarkSetupDone();  // zapisuje, ze polaczenie z SUPLA sie udalo
 void configClearWebPass();   // przytrzymanie BOOT: usuwa haslo do strony
+void configDropOldPass();           // usuwa haslo zapisane jawnie przez wersje do 1.3.0
 bool configHasWifi();
 bool configHasSupla();      // jest serwer i e-mail - mozna sie laczyc
 bool configHasChannels();   // wybrano co najmniej jeden kanal

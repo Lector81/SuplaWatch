@@ -13,3 +13,6 @@ Protokol SUPLA (<atrapa> = katalog z plikiem esp8266-compat.h zawierajacym '#def
 Aktualizacja z internetu (<br> = katalog z plikami .o biblioteki BearSSL, <wydanie> = folder z tools/podpisz.py z wersja wyzsza niz w src/version.h):
   gcc -c -w -Ibr $(find br/bearssl -name '*.c')
   g++ -std=gnu++17 -fpermissive -w -I../tests/shim_upd -I../tests/shim -I. -Ibr ../tests/test_update.cpp <br>/*.o -o test_update && ./test_update <wydanie>
+
+Logowanie bez wysylania hasla, porownanie C++, JS (node) i Pythona:
+  g++ -std=gnu++17 -I. -Ibr ../tests/test_auth.cpp <br>/*.o -o test_auth && python3 ../tests/test_auth.py ./test_auth

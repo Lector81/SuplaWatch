@@ -1,4 +1,5 @@
 #include "ota.h"
+#include "config.h"
 #include "eventlog.h"
 #include "fw_check.h"
 #include "ui.h"
@@ -32,6 +33,7 @@ void otaConfirmTick() {
     esp_ota_mark_app_valid_cancel_rollback();
     logf("aktualizacja: wersja %s zatwierdzona", APP_VERSION);
   }
+  configDropOldPass();
 }
 
 static bool sink(const uint8_t *d, int n, void *) {

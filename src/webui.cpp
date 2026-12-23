@@ -7,6 +7,8 @@
 #include "tts.h"
 #include "voice.h"
 #include "ota.h"
+#include "webauth.h"
+#include <esp_random.h>
 #include "updater.h"
 #include "version.h"
 #include "ui.h"
@@ -20,7 +22,6 @@ static WebServer server(80);
 static DNSServer dns;
 static bool portal = false;
 static String scanOptions;
-static const int MIN_PASS = 8;
 
 void webSetScan(const String &o) { scanOptions = o; }
 
@@ -39,7 +40,7 @@ static String esc(const String &s) {
 }
 
 // ---------------- Logowanie (samo haslo, sesja w ciasteczku) ----------------
-// Znacznik sesji = SHA-256(tajny klucz panelu + haslo): przetrwa restart panelu, a zmiana hasla wylogowuje wszystkich.
+// Znacznik sesji = SHA-256(tajny klucz panelu + klucz sprawdzajacy haslo): przetrwa restart panelu, a zmiana hasla wylogowuje wszystkich.
 static String sessionToken() {
   uint8_t h[32];
   mbedtls_sha256_context c;
@@ -47,7 +48,7 @@ static String sessionToken() {
   mbedtls_sha256_starts(&c, 0);
   mbedtls_sha256_update(&c, cfg.authKey, sizeof(cfg.authKey));
   mbedtls_sha256_update(&c, (const uint8_t *)"web", 3);
-  mbedtls_sha256_update(&c, (const uint8_t *)cfg.webPass.c_str(), cfg.webPass.length());
+  mbedtls_sha256_update(&c, (const uint8_t *)cfg.webKey.c_str(), cfg.webKey.length());
   mbedtls_sha256_finish(&c, h);
   mbedtls_sha256_free(&c);
   char hex[65];
@@ -62,7 +63,7 @@ static bool sameText(const String &a, const String &b) {   // porownanie w staly
 }
 
 static bool loggedIn() {
-  if (!cfg.webPass.length()) return false;
+  if (!cfg.webKey.length()) return false;
   String ck = server.header("Cookie");
   int i = ck.indexOf("sc=");
   return i >= 0 && sameText(ck.substring(i + 3, i + 67), sessionToken());
@@ -195,14 +196,17 @@ static void connectionFields(bool withWifiHint) {
       "przypisz mu identyfikator dostępu. Panel zobaczy tylko kanały z lokalizacji tego identyfikatora.</p></div>");
 }
 
-static const char PASS_ATTR[] = "minlength=8 required";
-
 static void newPassFields(const char *title) {
   out(String("<div class=c><h2>") + title + "</h2>");
-  secret("Nowe hasło (co najmniej 8 znaków)", "p1", false, PASS_ATTR);
-  secret("Powtórz hasło", "p2", false, PASS_ATTR);
+  // pola bez "name": samo haslo nigdy nie jest wysylane, tylko sol i klucz sprawdzajacy
+  out("<label for=p1>Nowe hasło (co najmniej 8 znaków)</label><input id=p1 type=password autocomplete=new-password minlength=8 required>"
+      "<label for=p2>Powtórz hasło</label><input id=p2 type=password autocomplete=new-password minlength=8 required><input type=hidden name=ws><input type=hidden name=wk>"
+      "<noscript><p class=e>Włącz JavaScript, żeby ustawić hasło.</p></noscript>");
   out("<p class=m>Zapomniane hasło usuniesz, przytrzymując klawisz BOOT na panelu przez 10 s.</p>"
-      "<script>p1.oninput=p2.oninput=function(){p2.setCustomValidity(p1.value==p2.value?'':'Hasła nie są takie same')}</script></div>");
+      "<script>");
+  out(AUTH_JS);
+  out("p1.oninput=p2.oninput=function(){p2.setCustomValidity(p1.value==p2.value?'':'Hasła nie są takie same')};"
+      "p1.form.onsubmit=function(){this.ws.value=A.sol();this.wk.value=A.klucz(p1.value,this.ws.value," + String(WEBAUTH_ITER) + ")}</script></div>");
 }
 
 // ---------------- Strony ----------------
@@ -210,8 +214,14 @@ static void pageLogin(const char *err) {
   pageBegin();
   out("<h1>Supla Watch</h1>");
   if (err) out(String("<div class=e role=alert>") + err + "</div>");
-  out("<form method=post action=/login class=c><label for=p>Hasło</label><input id=p name=p type=password autocomplete=current-password autofocus required>"
-      "<p><button>Wejdź</button></p><p class=m>Nie pamiętasz hasła? Przytrzymaj klawisz BOOT na panelu przez 10 s.</p></form>");
+  out("<form method=post action=/login class=c id=lf><label for=p>Hasło</label><input id=p type=password autocomplete=current-password autofocus required>"
+      "<input type=hidden name=w><input type=hidden name=d><noscript><p class=e>Włącz JavaScript, żeby się zalogować.</p></noscript>"
+      "<p id=le role=alert></p><p><button id=lb>Wejdź</button></p><p class=m>Nie pamiętasz hasła? Przytrzymaj klawisz BOOT na panelu przez 10 s.</p></form><script>");
+  out(AUTH_JS);
+  out("lf.onsubmit=function(e){e.preventDefault();lb.disabled=true;lb.textContent='Sprawdzam...';fetch('/wyzwanie',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){"
+      "var a=t.split('|');if(a.length!=2)throw 0;lf.w.value=a[1];lf.d.value=A.dowod(p.value,a[0]," + String(WEBAUTH_ITER) + ",a[1]);lf.submit()})"
+      ".catch(function(){lb.disabled=false;lb.textContent='Wejdź';le.textContent='Panel nie odpowiada. Spróbuj ponownie.'})};"
+      "onpageshow=function(){lb.disabled=false;lb.textContent='Wejdź'}</script>");
   pageEnd();
 }
 
@@ -227,7 +237,7 @@ static void pageSetup(const char *err) {
         "<a href=/>Odśwież</a> | <a href=/log>Dziennik</a></p></div>");
   }
   out("<form method=post action=/setup>");
-  if (!cfg.webPass.length()) newPassFields("Hasło do tej strony");
+  if (!cfg.webKey.length()) newPassFields("Hasło do tej strony");
   connectionFields(true);
   saveBtn("Zapisz i połącz");
   pageEnd();
@@ -267,7 +277,7 @@ static void pageStatus() {
 }
 
 static void handleRoot() {
-  if (!cfg.webPass.length()) { if (cfg.setupDone) pagePassOnly(nullptr); else pageSetup(nullptr); return; }
+  if (!cfg.webKey.length()) { if (cfg.setupDone) pagePassOnly(nullptr); else pageSetup(nullptr); return; }
   if (!loggedIn()) { pageLogin(nullptr); return; }
   if (!cfg.setupDone) { pageSetup(nullptr); return; }
   pageStatus();
@@ -276,11 +286,37 @@ static void handleRoot() {
 static uint32_t loginBlockedUntil = 0;
 static int loginFails = 0;
 
+// Jednorazowe wyzwania do logowania, wazne 2 minuty
+struct Challenge { char hex[33]; uint32_t at; };
+static Challenge challenges[8];
+static void handleChallenge() {
+  if (!cfg.webKey.length()) { server.send(404, "text/plain", ""); return; }
+  static int next = 0;
+  Challenge &c = challenges[next];
+  next = (next + 1) % 8;
+  uint8_t r[16];
+  esp_fill_random(r, sizeof(r));
+  waHex(r, sizeof(r), c.hex);
+  c.at = millis();
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain", cfg.webKey.substring(0, 32) + "|" + c.hex);
+}
+static bool takeChallenge(const String &w) {
+  for (Challenge &c : challenges) {
+    if (!c.hex[0] || w != c.hex) continue;
+    bool fresh = millis() - c.at < 120000;
+    c.hex[0] = 0;
+    return fresh;
+  }
+  return false;
+}
+
 static void handleLogin() {
-  if (!cfg.webPass.length()) { redirect("/"); return; }
+  if (!cfg.webKey.length()) { redirect("/"); return; }
   if (loginBlockedUntil && (int32_t)(loginBlockedUntil - millis()) <= 0) loginBlockedUntil = 0;
   if (loginBlockedUntil) { pageLogin("Za dużo prób. Poczekaj chwilę i spróbuj ponownie."); return; }
-  if (!sameText(server.arg("p"), cfg.webPass)) {
+  if (!takeChallenge(server.arg("w"))) { pageLogin("Logowanie wygasło. Wpisz hasło jeszcze raz."); return; }
+  if (!webauthCheck(cfg.webKey.c_str(), server.arg("w").c_str(), server.arg("d").c_str())) {
     if (++loginFails >= 5) { loginBlockedUntil = millis() + 30000; loginFails = 0; logf("strona: 5 blednych hasel, blokada na 30 s"); }
     pageLogin("Nieprawidłowe hasło.");
     return;
@@ -310,15 +346,16 @@ static void readConnection() {
 
 // zwraca opis bledu albo nullptr
 static const char *readNewPass() {
-  String a = server.arg("p1");
-  if ((int)a.length() < MIN_PASS) return "Hasło musi mieć co najmniej 8 znaków.";
-  if (a != server.arg("p2")) return "Hasła nie są takie same.";
-  cfg.webPass = a;
+  String a = server.arg("ws") + server.arg("wk");
+  uint8_t t[WEBKEY_LEN / 2];
+  if (server.arg("ws").length() != 32 || !waUnhex(a.c_str(), t, sizeof(t))) return "Nie udało się zapisać hasła. Odśwież stronę i spróbuj ponownie.";
+  cfg.webKey = a;
+  configDropOldPass();
   return nullptr;
 }
 
 static void handleSetup() {
-  bool fresh = !cfg.webPass.length();
+  bool fresh = !cfg.webKey.length();
   if (!fresh && !authOK()) return;
   if (fresh) {
     const char *err = readNewPass();
@@ -823,6 +860,7 @@ void webBegin(bool apMode) {
   server.collectHeaders(headers, 1);
   server.on("/", HTTP_GET, handleRoot);
   server.on("/login", HTTP_POST, handleLogin);
+  server.on("/wyzwanie", HTTP_GET, handleChallenge);
   server.on("/logout", HTTP_POST, handleLogout);
   server.on("/setup", HTTP_POST, handleSetup);
   server.on("/kanaly", HTTP_GET, handleChannels);

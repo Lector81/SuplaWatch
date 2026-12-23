@@ -1,4 +1,6 @@
 #include "config.h"
+#include "webauth.h"
+#include <esp_random.h>
 #include <Preferences.h>
 #include <esp_random.h>
 
@@ -80,7 +82,18 @@ void configLoad() {
   } else {
     migrateOld();
   }
-  cfg.webPass = prefs.getString("webpass", "");
+  cfg.webKey = prefs.getString("webkey", "");
+  // Wersje do 1.3.0 zapisywaly haslo jawnie. Zostaje do zatwierdzenia nowej wersji (configDropOldPass), zeby automatyczny powrot
+  // do starej nie zostawil strony bez hasla. Jesli jest, to jest nowsze od klucza.
+  String old = prefs.getString("webpass", "");
+  if (old.length()) {
+    uint8_t salt[16];
+    char k[WEBKEY_LEN + 1];
+    esp_fill_random(salt, sizeof(salt));
+    webauthMake(old.c_str(), salt, k);
+    cfg.webKey = k;
+    prefs.putString("webkey", cfg.webKey);
+  }
   cfg.soundOn = prefs.getBool("snd", true);
   cfg.volume = prefs.getUChar("vol", 70);
   if (cfg.volume > 100) cfg.volume = 100;
@@ -130,7 +143,7 @@ void configSave() {
   prefs.putUChar("diml", cfg.dimLevel);
   prefs.putBool("snd", cfg.soundOn);
   prefs.putUChar("vol", cfg.volume);
-  prefs.putString("webpass", cfg.webPass);
+  prefs.putString("webkey", cfg.webKey);
   prefs.putUChar("tts", cfg.tts);
   prefs.putBool("ttssd", cfg.ttsSd);
   prefs.putString("azkey", cfg.azKey);
@@ -156,9 +169,16 @@ void configMarkSetupDone() {
 }
 
 void configClearWebPass() {
-  cfg.webPass = "";
+  cfg.webKey = "";
   prefs.begin("gatepanel", false);
+  prefs.putString("webkey", "");
   prefs.putString("webpass", "");
+  prefs.end();
+}
+
+void configDropOldPass() {
+  prefs.begin("gatepanel", false);
+  if (prefs.getString("webpass", "").length()) prefs.putString("webpass", "");
   prefs.end();
 }
 

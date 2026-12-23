@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 1.3.1
+- Bezpieczniejsze logowanie do strony: hasło nie jest już wysyłane przez sieć, ani przy logowaniu, ani przy jego ustawianiu.
+- Panel nie przechowuje hasła, tylko klucz do jego sprawdzenia. Dotychczasowe hasło działa dalej.
+- Po tej aktualizacji trzeba raz zalogować się ponownie.
+
 ## 1.3.0
 - Strona „Kanały”: duże, dobrze widoczne przyciski do zmiany kolejności na liście.
 - Ciemny wygląd pól wyboru i innych elementów strony.

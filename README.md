@@ -147,6 +147,8 @@ obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w
 - Pomiar na ekranie termostatu widać, gdy jego termometr też jest dostępny dla panelu (ten sam identyfikator dostępu w SUPLA Cloud).
 - Do 16 kanałów na ekranie; panel pamięta najwyżej 48 kanałów z SUPLA.
 - „Zapisz” na stronach Kanały, Głos oraz Ekran i dźwięk działa od razu. Ponownego uruchomienia wymaga tylko zmiana Wi-Fi lub danych SUPLA.
+- Strona panelu działa przez http. Hasło do niej nie jest wysyłane (logowanie jak w SCRAM-SHA-256) ani zapisywane, ale pozostałe dane, np. hasło
+  Wi-Fi i klucze usług w chwili zapisu oraz ciasteczko sesji, idą siecią lokalną bez szyfrowania. Nie wystawiaj strony do internetu.
 - Połączenia TLS nie weryfikują certyfikatu serwera. Pliki aktualizacji chroni za to podpis cyfrowy.
 - Hasła i klucze są zapisane w pamięci flash zwykłym tekstem.
 - **Licencja:** do kodu SUPLA dochodzi dekoder MP3 Helix (RealNetworks RPSL/RCSL, katalog `src/libhelix-mp3`) i sterownik ES8311 (Apache-2.0, z przykładów Waveshare).
