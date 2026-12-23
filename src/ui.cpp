@@ -384,10 +384,6 @@ static void drawHvac() {
   if (u.offline || !u.known) textC(76, kFontM, C_GREY, "offline");
   else if (u.hasTemp) { tempText(a, sizeof(a), (int)lroundf(u.temp * 10)); snprintf(t, sizeof(t), "%s °C", a); textC(74, kFontL, C_WHITE, t); }
   else textC(74, kFontM, C_GREY, "brak pomiaru");
-  if (!u.offline && u.hasTemp && u.tempId) {                  // znak wykresu: dotkniecie pomiaru go otwiera
-    int x = 120 + widthOf(kFontL, t) / 2 + 10;
-    fillRect(x, 66, 3, 8, C_CYAN); fillRect(x + 5, 60, 3, 14, C_CYAN); fillRect(x + 10, 63, 3, 11, C_CYAN);
-  }
   if (!u.offline) textC(93, kFontS, stateColor(u), u.mode == HM_OFF ? "wyłączony" : u.color == CC_ORANGE ? "grzeje" : u.color == CC_CYAN ? "chłodzi" : "czeka");
 
   bool can = live && u.set.ok;
@@ -748,6 +744,7 @@ void uiShowUpdate(bool on) {
 }
 
 // ---------------- Zsuwany ekran stanu ----------------
+static bool headTap = false;             // dotknieto i puszczono naglowek (bez zsuwania ekranu stanu)
 static bool curtainDone = false;         // czekamy na oderwanie palca po zwinieciu
 
 static void drawBody() {
@@ -846,7 +843,10 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
   // --- ekran stanu zsuwany gestem od gory
   {
     static bool was = false, pull = false;
-    static int sy = 0;
+    static int sy = 0, my = 0;
+    headTap = pull && was && !pass && abs(my - sy) < 24;
+    if (pass) my = y;
+    if (!pass) pull = false;
     if (pass && !was) { sy = y; pull = curtain == 0 && curtainTo == 0 && y < HEAD_H + 6; }
     was = pass;
     if (pull && pass && y - sy >= 40) { curtainTo = H; pull = false; list.block(); }
@@ -883,6 +883,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     if (!down) blocked = false;
     if (pass) viewTouchAt = now;
     if (edge) { startY = y; swiped = false; }
+    if (d && !edge && abs(y - lastY) > 100) { startY = y; swiped = false; }      // skok wspolrzednych to nie ruch palca
     if (d) lastY = y;
     if (d && startY >= 200 && startY - y >= 60) swiped = true;      // gest powrotu: od dolu ekranu do gory
     bool leave = !d && wasDown && swiped, wasD = wasDown;
@@ -896,7 +897,8 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if (chRev != historyRev()) { loadChart(); dirtyList = true; }
     } else act = controlTouch(d, edge, swiped, x, y, now, out);
     SuplaUsed u;
-    if (view == V_HVAC && !d && wasD && !swiped && abs(lastY - startY) < 14 && startY >= HEAD_H && startY < TP_Y - 6 && suplaUsedGet(viewCh, u) && u.tempId) {
+    bool onTemp = headTap || (!d && wasD && !swiped && abs(lastY - startY) < 24 && startY < TP_Y - 4);       // caly pas nad przyciskami - i +
+    if (view == V_HVAC && onTemp && suplaUsedGet(viewCh, u) && u.tempId) {
       if (!act && tSet != INT16_MIN && !tSent) { out = {viewCh, OP_TEMP, tSet}; act = true; }   // nie zgub swiezo ustawionej temperatury
       openView(V_CHART, viewCh);
     } else if (leave && view == V_CHART && chartBack) {

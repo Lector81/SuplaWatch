@@ -3,6 +3,22 @@
 // Sprawdzana testem na komputerze (tests/test_logic.cpp).
 #include <stdint.h>
 
+// Uklad dotyku na poczatku nowego dotkniecia potrafi podac wspolrzedne poprzedniego. Dotkniecie zaczyna sie dopiero, gdy dwa
+// kolejne odczyty sa blisko siebie; inaczej skok ze starego miejsca wygladalby jak przesuniecie palca.
+struct TouchStart {
+  bool on = false, cand = false;
+  int x = 0, y = 0;
+  bool feed(bool finger, int nx, int ny) {
+    if (!finger) { on = cand = false; return false; }
+    int dx = nx - x, dy = ny - y;
+    if (!on && cand && dx < 30 && dx > -30 && dy < 30 && dy > -30) on = true;
+    cand = true;
+    x = nx;
+    y = ny;
+    return on;
+  }
+};
+
 class TouchList {
  public:
   static const int SLOP = 10;              // tyle pikseli ruchu zamienia dotyk w przewijanie

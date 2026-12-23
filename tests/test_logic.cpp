@@ -231,6 +231,11 @@ int main() {
     CHECK(http("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc", k, 200, "abc", false));
     CHECK(http("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n", k, 401, "", true));
   }
+  {  // poczatek dotkniecia ze starymi wspolrzednymi
+    TouchStart t;
+    CHECK(!t.feed(true, 120, 250)); CHECK(!t.feed(true, 118, 74)); CHECK(t.feed(true, 119, 76)); CHECK(t.y == 76);
+    CHECK(t.feed(true, 119, 130)); CHECK(!t.feed(false, 0, 0)); CHECK(!t.feed(true, 119, 130)); CHECK(t.feed(true, 119, 131));
+  }
   printf("%d sprawdzen, bledow: %d\n", total, bad);
   return bad ? 1 : 0;
 }

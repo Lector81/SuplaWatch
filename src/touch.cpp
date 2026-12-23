@@ -1,5 +1,6 @@
 #include "touch.h"
 #include "eventlog.h"
+#include "touchlist.h"
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -11,6 +12,7 @@ static volatile bool irq = false;
 static bool ready = false, down = false;
 static int fails = 0, lx = 0, ly = 0;
 static uint32_t lastPoll = 0;
+static TouchStart start;
 
 static void IRAM_ATTR onInt() { irq = true; }
 
@@ -41,7 +43,7 @@ bool touchSeen() { return ready; }
 bool touchRead(int &x, int &y) {
   if (millis() - lastPoll >= 12) {
     // dopoki uklad moze spac, pytamy go tylko po przerwaniu
-    if (ready || irq || down) {
+    if (ready || irq || down || start.cand) {
       lastPoll = millis();
       irq = false;
       if (!ready) setup816();
@@ -53,10 +55,10 @@ bool touchRead(int &x, int &y) {
         for (uint8_t &v : b) v = Wire.read();
         fails = 0;
         int nx = ((b[1] & 0x0F) << 8) | b[2], ny = ((b[3] & 0x0F) << 8) | b[4];
-        down = (b[0] & 0x0F) > 0 && nx < 240 && ny < 284;
+        down = start.feed((b[0] & 0x0F) > 0 && nx < 240 && ny < 284, nx, ny);
         if (down) { lx = nx; ly = ny; }
       } else if (++fails >= 3) {
-        down = false;
+        down = start.feed(false, 0, 0);
         ready = false;    // wroc do czekania na przerwanie
         fails = 0;
       }
