@@ -194,6 +194,8 @@ static uint32_t lastFrame = 0;
 enum View : uint8_t { V_LIST, V_CONTROL, V_HVAC, V_CHART };
 static View view = V_LIST;
 static int viewCh = 0;
+static uint32_t chartId = 0;             // kanal, ktorego historie pokazuje wykres
+static bool chartBack = false;           // wykres otwarty z ekranu termostatu: gest wraca do niego
 static uint32_t viewTouchAt = 0;
 static const uint32_t VIEW_IDLE_MS = 60000;   // po tym czasie bez dotyku wraca lista
 
@@ -382,6 +384,10 @@ static void drawHvac() {
   if (u.offline || !u.known) textC(76, kFontM, C_GREY, "offline");
   else if (u.hasTemp) { tempText(a, sizeof(a), (int)lroundf(u.temp * 10)); snprintf(t, sizeof(t), "%s °C", a); textC(74, kFontL, C_WHITE, t); }
   else textC(74, kFontM, C_GREY, "brak pomiaru");
+  if (!u.offline && u.hasTemp && u.tempId) {                  // znak wykresu: dotkniecie pomiaru go otwiera
+    int x = 120 + widthOf(kFontL, t) / 2 + 10;
+    fillRect(x, 66, 3, 8, C_CYAN); fillRect(x + 5, 60, 3, 14, C_CYAN); fillRect(x + 10, 63, 3, 11, C_CYAN);
+  }
   if (!u.offline) textC(93, kFontS, stateColor(u), u.mode == HM_OFF ? "wyłączony" : u.color == CC_ORANGE ? "grzeje" : u.color == CC_CYAN ? "chłodzi" : "czeka");
 
   bool can = live && u.set.ok;
@@ -492,7 +498,7 @@ static void loadChart() {
   suplaUsedGet(viewCh, u);
   chEnd = (uint32_t)time(nullptr);
   chRev = historyRev();
-  historyColumns(cfg.ch[viewCh].id, chEnd, chDays, colLo, colHi, CH_W);
+  historyColumns(chartId, chEnd, chDays, colLo, colHi, CH_W);
   if (u.hasTemp) {      // biezacy pomiar jako ostatni punkt
     int v = (int)lroundf(u.temp * 10);
     if (v < colLo[CH_W - 1]) colLo[CH_W - 1] = v;
@@ -522,7 +528,7 @@ static void drawChart() {
   char t[48], a[12], b[12];
   if (u.hasTemp) { tempText(a, sizeof(a), (int)lroundf(u.temp * 10)); snprintf(t, sizeof(t), "%s °C", a); text(16, 72, kFontL, C_CYAN, t); }
   else text(16, 68, kFontM, C_GREY, u.offline ? "offline" : "brak pomiaru");
-  HistState hs = historyState(cfg.ch[viewCh].id);
+  HistState hs = historyState(chartId);
   snprintf(t, sizeof(t), "%s%s", chDays == 1 ? "24 godziny" : chDays == 7 ? "7 dni" : "30 dni", hs == HS_LOADING ? ", pobieram..." : hs == HS_FAILED ? ", zapis własny" : "");
   text(16, 92, kFontS, hs == HS_LOADING ? C_YELLOW : C_GREY, t);
   if (!chStep) { textC(170, kFontM, C_GREY, "Brak danych"); return; }
@@ -586,7 +592,14 @@ static void openView(View v, int i) {
   viewTouchAt = millis();
   slDrag = slTarget = btDown = tpDown = -1;
   tSet = INT16_MIN;
-  if (v == V_CHART) { chDays = cfg.chartDays; historyRequest(cfg.ch[i].id, chDays); loadChart(); }
+  if (v == V_CHART) {
+    SuplaUsed u;
+    chartId = suplaUsedGet(i, u) ? u.tempId : 0;
+    chartBack = u.kind == CK_HVAC;
+    chDays = cfg.chartDays;
+    historyRequest(chartId, chDays);
+    loadChart();
+  }
   if (v == V_LIST) list.block();
   dirtyHead = dirtyList = true;
 }
@@ -877,11 +890,19 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     if (view == V_CHART) {
       if (!d && wasD && !swiped && abs(lastY - startY) < 14) {      // dotkniecie wykresu: nastepny okres
         chDays = chDays == 1 ? 7 : chDays == 7 ? 30 : 1;
-        historyRequest(cfg.ch[viewCh].id, chDays);
+        historyRequest(chartId, chDays);
         chRev = historyRev() - 1;
       }
       if (chRev != historyRev()) { loadChart(); dirtyList = true; }
     } else act = controlTouch(d, edge, swiped, x, y, now, out);
+    SuplaUsed u;
+    if (view == V_HVAC && !d && wasD && !swiped && abs(lastY - startY) < 14 && startY >= HEAD_H && startY < TP_Y - 6 && suplaUsedGet(viewCh, u) && u.tempId) {
+      if (!act && tSet != INT16_MIN && !tSent) { out = {viewCh, OP_TEMP, tSet}; act = true; }   // nie zgub swiezo ustawionej temperatury
+      openView(V_CHART, viewCh);
+    } else if (leave && view == V_CHART && chartBack) {
+      openView(V_HVAC, viewCh);
+      leave = false;
+    }
     if (leave || now - viewTouchAt > VIEW_IDLE_MS) {
       if (!act && tSet != INT16_MIN && !tSent) { out = {viewCh, OP_TEMP, tSet}; act = true; }   // nie zgub swiezo ustawionej temperatury
       openView(V_LIST, 0);

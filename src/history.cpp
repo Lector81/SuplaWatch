@@ -76,13 +76,13 @@ void historyTick() {
   time_t now = time(nullptr);
   SuplaUsed u;
   if (now < 1700000000 || i >= cfg.chCount || !suplaUsedGet(i, u)) return;
-  if (u.func != 40 && u.func != 45) return;
+  if (!u.tempId) return;                          // termometr albo termostat z przypisanym termometrem
   uint32_t slot = (uint32_t)now / HistFile::COARSE;
   Acc &a = acc[i];
-  if (a.id != cfg.ch[i].id) { a = Acc(); a.id = cfg.ch[i].id; a.slot = slot; }
+  if (a.id != u.tempId) { a = Acc(); a.id = u.tempId; a.slot = slot; }
   if (a.slot != slot) {
     if (a.n[0] || a.n[1] || a.n[2]) store(a);
-    a = Acc(); a.id = cfg.ch[i].id; a.slot = slot;
+    a = Acc(); a.id = u.tempId; a.slot = slot;
   }
   if (u.hasTemp && suplaStatus.link == SL_OK) {
     int k = ((uint32_t)now % HistFile::COARSE) / HistFile::FINE;

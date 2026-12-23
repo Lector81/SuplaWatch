@@ -76,7 +76,8 @@ Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania 
   - brama z czujnikiem: Otwórz i Zamknij (tylko gdy stan na to pozwala) oraz Impuls (zawsze, także zatrzymuje ruch); bez czujnika jeden przycisk,
   - furtka: Otwórz; światło, włącznik: Włącz / Wyłącz; zawór: Otwórz / Zamknij; czujnik: podgląd stanu,
   - roleta i ściemniacz: dodatkowo suwak co 5 % (działa po puszczeniu palca; odsunięcie palca od suwaka = rezygnacja),
-  - termostat: pomiar, temperatura zadana co 0,5° (− / +, można przytrzymać), Wyłącz / Ręcznie / Program,
+  - termostat: pomiar, temperatura zadana co 0,5° (− / +, można przytrzymać), Wyłącz / Ręcznie / Program;
+    dotknięcie zmierzonej temperatury otwiera wykres jego termometru (gest od dołu wraca do termostatu, drugi do listy),
   - termometr: wykres z 24 godzin, 7 albo 30 dni. Domyślny okres wybierasz na stronie „Ekran i dźwięk”, a dotknięcie wykresu przełącza go na chwilę.
 - **Historia temperatury** pochodzi z SUPLA Cloud, tak jak w aplikacji na telefonie: panel prosi serwer SUPLA o tymczasowy token i pobiera brakujące
   pomiary po otwarciu wykresu (najczęściej co 5 minut). Nic nie trzeba konfigurować. Na czas pobierania panel nie słucha komend głosowych.

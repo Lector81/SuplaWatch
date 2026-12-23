@@ -32,6 +32,7 @@ struct SuplaUsed {
   GateState gate;      // tylko bramy, furtki i drzwi z czujnikiem
   ChanColor color;
   ChanEvent event;     // stan do komunikatow mowionych
+  uint32_t tempId;     // kanal termometru z historia: wlasny albo przypisany do termostatu, 0 = brak
   bool hasTemp;        // termometr z aktualnym pomiarem
   float temp;
   int8_t pos;          // suwak rolety (procent zamkniecia) lub sciemniacza, -1 = nieznany

@@ -34,7 +34,8 @@ bool suplaUsedGet(int i, SuplaUsed &o) {
   snprintf(o.name, sizeof(o.name), "%s", d.name);
   o.hasTemp = chanTemperature(c, o.temp);
   o.pos = chanLevel(c); o.set = chanSetpoint(c); o.mode = chanHvacMode(c); o.screen = cfg.ch[i].screen >= 0 ? cfg.ch[i].screen > 0 : chanScreenDefault(d.func);
-  if (d.func == 420) { o.hasTemp = true; o.temp = 20.8f; snprintf(o.brief, sizeof(o.brief), "20,8 °C"); }
+  if (d.func == 40 || d.func == 45) o.tempId = cfg.ch[i].id;
+  if (d.func == 420) { o.tempId = 777; o.hasTemp = true; o.temp = 20.8f; snprintf(o.brief, sizeof(o.brief), "20,8 °C"); }
   return true;
 }
 #include "histring.h"
@@ -43,7 +44,8 @@ static HistState hst = HS_IDLE;
 static uint32_t hrev = 1, reqs = 0, reqDays = 0;
 uint32_t historyRev() { return hrev; }
 HistState historyState(uint32_t) { return hst; }
-void historyRequest(uint32_t, int d) { reqs++; reqDays = d; hst = HS_LOADING; hrev++; }
+static uint32_t reqId = 0;
+void historyRequest(uint32_t id, int d) { reqId = id; reqs++; reqDays = d; hst = HS_LOADING; hrev++; }
 void historyColumns(uint32_t, uint32_t now, int days, int16_t *lo, int16_t *hi, int n) {
   auto f = [&](double t) { return (int16_t)(15 + 40 * sin(t * 6.2832 / 86400) + 30 * sin(t / 300000.0) + 6 * sin(t / 4000.0)); };
   hf.clear();
@@ -74,7 +76,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.3 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.4 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -123,6 +125,10 @@ int main() {
   open(9); lastAct = {-1, OP_HOLD, 0}; for (int k = 0; k < 3; k++) { tx = 200; run(50, true, 135); run(60); } save("s_term_plus.ppm"); say("termostat czeka na kolejne dotkniecia", lastAct.used == -1);
   run(1000); say("termostat +1,5", lastAct.op == OP_TEMP && lastAct.param == 230); hvSet = 2300; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(100);
   tx = 40; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; back(); say("wyjscie nie gubi zmiany", lastAct.op == OP_TEMP && lastAct.param == 225 && viewIndex() < 0);
+  open(9); save("s_termostat.ppm"); { uint32_t r0 = reqs; tap(120, 70); say("termostat: dotkniecie pomiaru otwiera wykres termometru", reqs == r0 + 1 && reqId == 777 && viewIndex() == 9); hst = HS_IDLE; hrev++; run(60); save("t_wykres.ppm");
+    static uint16_t ch[284][240]; memcpy(ch, screen, sizeof(ch)); back(); say("gest wraca do termostatu", viewIndex() == 9 && memcmp(ch, screen, sizeof(ch))); q = tap(195, 210); say("przyciski termostatu dzialaja po powrocie", q.op == OP_PROGRAM && q.used == 9);
+    back(); say("drugi gest wraca do listy", viewIndex() < 0); }
+  open(9); tx = 200; run(50, true, 135); run(60); q = tap(120, 70); say("wykres nie gubi ustawianej temperatury", q.op == OP_TEMP && q.used == 9); run(61000); say("wykres termostatu: po minucie lista", viewIndex() < 0); hst = HS_IDLE;
   open(9); q = tap(195, 210); say("termostat program", q.op == OP_PROGRAM); q = tap(45, 210); say("termostat wylacz", q.op == OP_B); back();
   // gest od gory: ekran stanu
   {

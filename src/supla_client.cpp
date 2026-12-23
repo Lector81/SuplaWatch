@@ -101,6 +101,7 @@ bool suplaUsedGet(int used, SuplaUsed &out) {
     out.icon = chanIcon(*c, u.invert);
     out.offline = !c->online;
     out.hasTemp = chanTemperature(*c, out.temp);
+    out.tempId = c->func == 40 || c->func == 45 ? c->id : c->thermoId;
     out.pos = chanLevel(*c);
     out.screen = out.func == 40 || out.func == 45 || (u.screen >= 0 ? u.screen > 0 : chanScreenDefault(c->func));
     if (out.kind == CK_HVAC) {
