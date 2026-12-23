@@ -359,7 +359,8 @@ static void channelRow(uint32_t id, const char *name, int func, const char *stat
   out("<div class=two><div><label for=p" + n + ">Kolejność na liście</label><input type=number min=1 max=99 id=p" + n + " name=p" + n + " value=" +
       (used >= 0 ? String(used + 1) : String("99")) + "></div>");
   out("</div>");
-  if (k == CK_GATE || k == CK_LOCK || k == CK_READONLY) check("Odwróć logikę czujnika", ("i" + n).c_str(), u.invert);
+  // tylko tam, gdzie jest czujnik otwarcia albo dwustanowy; przy pomiarach (temperatura, wilgotnosc...) nie ma czego odwracac
+  if (k == CK_GATE || k == CK_LOCK || (k == CK_READONLY && (chanSpeaks(func) || func == 0))) check("Odwróć logikę czujnika", ("i" + n).c_str(), u.invert);
   if (func == 40 || func == 45) out("<p class=m>Dotknięcie na ekranie panelu otwiera wykres temperatury.</p>");
   else if (func) {
     bool on = u.screen >= 0 ? u.screen > 0 : chanScreenDefault(func);
