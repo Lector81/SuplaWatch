@@ -87,7 +87,7 @@ static bool authOK() {
 static const char PAGE_HEAD[] PROGMEM =
   "<!doctype html><html lang=pl><head><meta charset=utf-8>"
   "<meta name=viewport content='width=device-width,initial-scale=1'><title>Supla Watch</title><style>"
-  ":root{--bg:#0f1412;--card:#19211d;--line:#2c3833;--fg:#eaf1ed;--mut:#9db0a6;--ac:#1fb544}"
+  ":root{color-scheme:dark;--bg:#0f1412;--card:#19211d;--line:#2c3833;--fg:#eaf1ed;--mut:#9db0a6;--ac:#1fb544}"
   "[hidden]{display:none!important}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:16px;background:var(--bg);color:var(--fg)}"
   "h1{font-size:1.35em;margin:.2em 0 .7em}h2{font-size:1.05em;margin:0 0 .6em}"
   "nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}nav a{padding:8px 12px;border-radius:8px;color:var(--mut);text-decoration:none;background:var(--card)}"
@@ -101,6 +101,10 @@ static const char PAGE_HEAD[] PROGMEM =
   "input.sw:checked{background:var(--ac)}input.sw:checked:before{left:23px}"
   "input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--ac);outline-offset:1px}"
   "button{padding:11px 18px;border:0;border-radius:8px;background:var(--ac);color:#04150a;font:inherit;font-weight:600;cursor:pointer}"
+  // pole liczbowe z wlasnymi przyciskami; systemowe strzalki sa male i slabo widoczne na ciemnym tle
+  ".num{display:flex;gap:6px}.num input{flex:1;min-width:0;appearance:textfield;-moz-appearance:textfield}"
+  ".num input::-webkit-inner-spin-button,.num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}"
+  ".num button{width:46px;padding:0;background:var(--line);color:var(--fg);flex:none}.num button:hover{background:var(--ac);color:#04150a}"
   "button.g{background:var(--line);color:var(--fg)}button.d{background:#b3312c;color:#fff}"
   ".m{color:var(--mut);font-size:.88em;margin:.4em 0}.e{background:#4a1f1c;padding:10px 14px;border-radius:8px;margin-bottom:14px}"
   "table{width:100%;border-collapse:collapse}td{padding:6px 0;vertical-align:top}td:first-child{color:var(--mut);width:36%;padding-right:10px}"
@@ -122,7 +126,8 @@ static void pageBegin() {
   server.sendContent_P(PAGE_HEAD);
 }
 static void pageEnd() {
-  out("</body></html>");
+  out("<script>document.addEventListener('click',function(e){var b=e.target.closest('.num button');if(!b)return;var i=b.parentNode.querySelector('input');"
+      "if(b.value>0)i.stepUp();else i.stepDown();i.dispatchEvent(new Event('input',{bubbles:true}))})</script></body></html>");
   if (buf.length()) server.sendContent(buf);
   buf = String();
   server.sendContent("");
@@ -356,8 +361,8 @@ static void channelRow(uint32_t id, const char *name, int func, const char *stat
     }
     out("</div>");
   }
-  out("<div class=two><div><label for=p" + n + ">Kolejność na liście</label><input type=number min=1 max=99 id=p" + n + " name=p" + n + " value=" +
-      (used >= 0 ? String(used + 1) : String("99")) + "></div>");
+  out("<div class=two><div><label for=p" + n + ">Kolejność na liście</label><div class=num><input type=number min=1 max=99 id=p" + n + " name=p" + n + " value=" +
+      (used >= 0 ? String(used + 1) : String("99")) + "><button type=button value=-1 aria-label='Zmniejsz numer'>▼</button><button type=button value=1 aria-label='Zwiększ numer'>▲</button></div></div>");
   out("</div>");
   // tylko tam, gdzie jest czujnik otwarcia albo dwustanowy; przy pomiarach (temperatura, wilgotnosc...) nie ma czego odwracac
   if (k == CK_GATE || k == CK_LOCK || (k == CK_READONLY && (chanSpeaks(func) || func == 0))) check("Odwróć logikę czujnika", ("i" + n).c_str(), u.invert);
