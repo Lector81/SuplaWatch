@@ -11,6 +11,7 @@
 #include "cloud_parse.h"
 #include "fw_check.h"
 #include <string>
+int fakeStep = 0;
 uint32_t fakeMs = 0;
 int fakeBacklight = 0;
 Config cfg;

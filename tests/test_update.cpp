@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+int fakeStep = 0;
 uint32_t fakeMs = 1; int fakeBacklight = 0, restarts = 0;
 static int bad = 0;
 static void say(const char *t, bool ok) { printf("%s: %s\n", ok ? "ok  " : "BLAD", t); bad += !ok; }

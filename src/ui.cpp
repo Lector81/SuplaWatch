@@ -198,6 +198,7 @@ static uint32_t chartId = 0;             // kanal, ktorego historie pokazuje wyk
 static bool chartBack = false;           // wykres otwarty z ekranu termostatu: gest wraca do niego
 static uint32_t viewTouchAt = 0;
 static const uint32_t VIEW_IDLE_MS = 60000;   // po tym czasie bez dotyku wraca lista
+// Uwaga: "now" z poczatku uiTick() bywa wczesniejsze niz millis() zapisane przy otwieraniu ekranu - porownywac ze znakiem.
 
 static View viewFor(const SuplaUsed &u) { return (u.func == 40 || u.func == 45) ? V_CHART : u.kind == CK_HVAC ? V_HVAC : V_CONTROL; }
 static bool holdable(const SuplaUsed &u) { return !u.screen && cfg.touchAct && u.kind != CK_READONLY; }
@@ -830,7 +831,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       updRev = updaterRev() - 1;
     }
     if (updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
-    if (!busy && ((released && sw) || now - updTouchAt > VIEW_IDLE_MS)) uiShowUpdate(false);
+    if (!busy && ((released && sw) || (int32_t)(now - updTouchAt) > (int32_t)VIEW_IDLE_MS)) uiShowUpdate(false);
     return false;
   }
 
@@ -905,7 +906,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       openView(V_HVAC, viewCh);
       leave = false;
     }
-    if (leave || now - viewTouchAt > VIEW_IDLE_MS) {
+    if (leave || (int32_t)(now - viewTouchAt) > (int32_t)VIEW_IDLE_MS) {
       if (!act && tSet != INT16_MIN && !tSent) { out = {viewCh, OP_TEMP, tSet}; act = true; }   // nie zgub swiezo ustawionej temperatury
       openView(V_LIST, 0);
       wasDown = false;

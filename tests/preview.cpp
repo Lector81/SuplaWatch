@@ -4,6 +4,7 @@
 #include "ui.h"
 #include "history.h"
 #include <time.h>
+int fakeStep = 0;
 uint32_t fakeMs = 1000;
 int fakeBacklight = 0;
 uint16_t screen[284][240];
@@ -76,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.5 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.2.6 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -129,6 +130,9 @@ int main() {
     static uint16_t ch[284][240]; memcpy(ch, screen, sizeof(ch)); back(); say("gest wraca do termostatu", viewIndex() == 9 && memcmp(ch, screen, sizeof(ch))); q = tap(195, 210); say("przyciski termostatu dzialaja po powrocie", q.op == OP_PROGRAM && q.used == 9);
     for (int ty : {30, 45, 74, 98}) { uint32_t r1 = reqs; tx = 120; run(40, true, ty); run(20, true, ty + 18); run(60); bool o = reqs == r1 + 1 && viewIndex() == 9; uint32_t rr = reqs; hst = HS_IDLE; tap(120, 150); say("dotkniecie z lekkim drgnieciem otwiera wykres", o && reqs == rr + 1); hst = HS_IDLE; hrev++; back(); }
     tx = 120; run(20, true, 250); run(60, true, 74); run(60); say("skok wspolrzednych nie wraca do listy", viewIndex() == 9); hst = HS_IDLE; back(); if (viewIndex() < 0) printf("BLAD: po skoku nie otwarto wykresu\n");
+    fakeStep = 1; int good = 0;
+    for (int k = 0; k < 10; k++) { uint32_t r1 = reqs; tap(120, 74); if (viewIndex() == 9 && reqs == r1 + 1) good++; hst = HS_IDLE; back(); if (viewIndex() != 9) { good = -99; break; } }
+    fakeStep = 0; say("plynacy czas: 10 na 10 dotkniec otwiera wykres", good == 10); if (viewIndex() < 0) open(9);
     back(); say("drugi gest wraca do listy", viewIndex() < 0); }
   open(9); tx = 200; run(50, true, 135); run(60); q = tap(120, 70); say("wykres nie gubi ustawianej temperatury", q.op == OP_TEMP && q.used == 9); run(61000); say("wykres termostatu: po minucie lista", viewIndex() < 0); hst = HS_IDLE;
   open(9); q = tap(195, 210); say("termostat program", q.op == OP_PROGRAM); q = tap(45, 210); say("termostat wylacz", q.op == OP_B); back();

@@ -28,7 +28,8 @@ class String {
   friend String operator+(const String &a, const String &b) { return String(a.s + b.s); }
 };
 extern uint32_t fakeMs;
-inline uint32_t millis() { return fakeMs; }
+extern int fakeStep;      // 1 = czas plynie takze w trakcie obslugi dotyku, jak na plytce
+inline uint32_t millis() { return fakeMs += fakeStep; }
 struct SerialShim { void println(const char *) {} };
 static SerialShim Serial;
 inline void ledcAttach(int, int, int) {}
