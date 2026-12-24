@@ -260,9 +260,10 @@ void SuplaProto::onCall() {
     case SUPLA_SC_CALL_CHANNEL_RELATION_PACK_UPDATE: {   // ktory kanal jest przypisany do ktorego
       TSC_SuplaChannelRelationPack *p = rd.data.sc_channel_relation_pack;
       for (int i = 0; p && i < p->count && i < SUPLA_CHANNEL_RELATION_PACK_MAXCOUNT; i++) {
-        if (relNew_)                                      // serwer po zmianie przysyla cala liste jeszcze raz
+        // Pole EOL to dwa znaczniki: 2 = poczatek listy, 1 = koniec. Po zmianie serwer przysyla cala liste jeszcze raz.
+        if (relNew_ || (p->items[i].EOL & 2))
           for (int k = 0; k < nch_; k++) ch_[k].thermoId = ch_[k].parentId = 0;
-        relNew_ = p->items[i].EOL != 0;
+        relNew_ = (p->items[i].EOL & 1) != 0;
         takeRelation(p->items[i].Id, p->items[i].ParentId, p->items[i].Type);
         changes_++;
       }

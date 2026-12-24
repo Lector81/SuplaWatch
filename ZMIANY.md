@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.4.4
+- Poprawka: jeden z przypisanych kanałów, na przykład czujnik bramy, nadal był widoczny na stronie „Kanały”. Panel gubił pierwsze powiązanie z listy przysłanej przez serwer.
+  Jeśli było to powiązanie termometru z termostatem, w wersji 1.4.3 mogło też zabraknąć pomiaru na ekranie termostatu.
+
 ## 1.4.3
 - Strona „Kanały” pokazuje tylko kanały główne. Kanały przypisane w SUPLA do innego kanału (czujnik bramy, termometr termostatu, licznik przekaźnika)
   nie są już wymienione osobno. Wybrane wcześniej zostają na liście, dopóki nie zostaną odznaczone.

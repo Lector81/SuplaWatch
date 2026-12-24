@@ -180,15 +180,16 @@ int main() {
   assert(c.find(104) && c.find(104)->func == 420 && c.find(104)->thermoId == 105 && c.find(102)->thermoId == 0);
   // przypisane kanaly: czujnik ma kanal glowny, a glowny nie; 101 i 102 z paczki testowej
   assert(c.find(105)->parentId == 104 && c.find(104)->parentId == 0 && c.find(101)->parentId == 102 && c.find(102)->parentId == 0);
+  // EOL jak w supla-server: 2 = poczatek listy, 1 = koniec, 3 = jedyna pozycja
   auto rel = [&](std::initializer_list<TSC_SuplaChannelRelation> l) {
     TSC_SuplaChannelRelationPack *rp = (TSC_SuplaChannelRelationPack *)calloc(1, sizeof(TSC_SuplaChannelRelationPack));
     for (auto &r : l) rp->items[rp->count++] = r;
     srpc_sc_async_channel_relation_pack_update(srv, rp); free(rp); pump(c);
   };
-  rel({{0, 105, 104, 4}, {0, 101, 102, 1}});                              // lista w dwoch paczkach
+  rel({{2, 101, 102, 1}, {0, 105, 104, 4}});                              // lista w dwoch paczkach
   rel({{0, 102, 101, 1}, {0, 103, 999, 3}, {0, 104, 104, 0}, {1, 0, 0, 0}});   // wzajemne, nieznany kanal glowny, sam do siebie
   assert(c.find(105)->parentId == 104 && c.find(101)->parentId == 102 && c.find(102)->parentId == 0 && c.find(103)->parentId == 0 && c.find(104)->parentId == 0);
-  rel({{1, 0, 0, 0}});                                                    // powiazania usuniete w SUPLA Cloud
+  rel({{3, 0, 0, 0}});                                                    // powiazania usuniete w SUPLA Cloud
   assert(c.find(105)->parentId == 0 && c.find(101)->parentId == 0 && c.find(104)->thermoId == 0);
   printf("powiazania: ok\n");
   assert(c.setTemperature(104, true, 2150, false, 0));
