@@ -1,61 +1,21 @@
 # Supla Watch – panel SUPLA na Waveshare ESP32-C6-Touch-LCD-1.83
 
-Panel łączy się z SUPLA Cloud jak aplikacja na telefonie, pokazuje wybrane kanały ze stanem na żywo i steruje nimi dotykiem oraz głosem.
+Mały panel dotykowo-głosowy do SUPLA. Łączy się z serwerem SUPLA jak aplikacja na telefonie, pokazuje wybrane kanały ze stanem na żywo
+i steruje nimi dotykiem oraz głosem.
 
-> **Status:** firmware kompiluje się (pioarduino 55.03.313, Arduino-ESP32 3.3.13). Logika kanałów, komend głosowych, dotyku, ekran i strona
-> konfiguracyjna są sprawdzone na komputerze. Podstawowe działanie jest potwierdzone na płytce; termostaty, historia z Cloud i aktualizacje (z pliku i z internetu)
-> czekają na potwierdzenie na sprzęcie.
+- bramy, furtki, światła, ściemniacze, rolety, zawory, termostaty, termometry i czujniki, do 16 kanałów na ekranie,
+- wykres temperatury z 24 godzin, 7 albo 30 dni,
+- komendy głosowe po polsku i mówione komunikaty o zmianie stanu (opcjonalnie),
+- instalacja z przeglądarki, ustawienia na stronie panelu, aktualizacja z internetu.
+
+**[Zainstaluj z przeglądarki](https://lector81.github.io/SuplaWatch/)** · [Najnowsze wydanie](https://github.com/Lector81/SuplaWatch/releases/latest) · [Co się zmieniło](ZMIANY.md) · [Wesprzyj projekt](#wsparcie-projektu)
+
+To projekt hobbystyczny, niezwiązany z producentem SUPLA. Działa na prawdziwej płytce i jest dalej rozwijany.
 
 ## Instalacja z przeglądarki
 
 Podłącz płytkę do komputera kablem USB-C i otwórz w Chrome, Edge lub Operze: **https://lector81.github.io/SuplaWatch/**. Strona wgrywa najnowsze
 wydanie, bez instalowania programów na komputerze. Kasuje przy tym wszystko z płytki, także ustawienia.
-
-Stronę buduje zadanie „Strona instalatora” po każdym wydaniu (raz trzeba włączyć Settings → Pages → Source: GitHub Actions).
-
-## Wgranie
-
-Wymagane: VS Code z PlatformIO albo `pip install platformio`.
-
-```
-pio run -t upload       # kompilacja i wgranie przez USB-C (zachowuje ustawienia)
-pio device monitor      # podgląd logów
-```
-
-Plik `.pio/build/esp32c6/firmware.factory.bin` można też wgrać pod adres `0x0` przez https://espressif.github.io/esptool-js/ -
-to **kasuje ustawienia** panelu.
-
-Ustawienia ze starszej wersji (Wi-Fi, SUPLA, dwie bramy, ich komendy głosowe, opóźnienie) są przenoszone automatycznie.
-
-### Aktualizacja przez stronę
-
-Strona **Aktualizacja** panelu przyjmuje plik `.bin` bez podłączania kabla. Wskaż `.pio/build/esp32c6/firmware.bin` (albo `firmware.factory.bin` -
-panel sam weźmie z niego właściwą część). Ustawienia, nagrania i historia zostają.
-
-- Panel sprawdza, czy to program Supla Watch dla ESP32-C6, i sumę kontrolną całości. Nowa wersja zaczyna działać dopiero po poprawnym odebraniu.
-- Jeśli nowa wersja zrestartuje się lub zawiesi w pierwszych 30 s, wraca poprzednia. Nie odłączaj zasilania przez pierwsze pół minuty po aktualizacji,
-  bo to też cofnie zmianę.
-- Numer wersji zmienisz w `src/version.h`.
-
-### Aktualizacja z internetu
-
-Naciśnij **BOOT** i dotknij **Sprawdź**. Jeśli jest nowsza wersja, przycisk zmieni się w **Aktualizuj**. To samo jest na stronie „Aktualizacja”.
-Panel sam niczego nie instaluje. Adres źródła jest wpisany na stałe w `src/version.h` (`UPDATE_URL`):
-
-- `Lector81/SuplaWatch` (domyślnie) - najnowsze wydanie (Release) publicznego repozytorium na GitHubie,
-- można go zmienić na `https://mojadomena.pl/folder` - zwykły serwer https, na którym leżą oba pliki.
-
-W wydaniu są dwa pliki: `SuplaWatch.bin` i podpisany opis `suplawatch.txt`. Panel instaluje tylko pliki podpisane kluczem prywatnym pasującym do
-`src/update_key.h`, więc podmieniony plik zostanie odrzucony. Klucza prywatnego nie wolno umieszczać w repozytorium; bez niego nie da się wydać
-aktualizacji dla paneli, które już działają.
-
-**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h`, opisz zmiany w `ZMIANY.md` i wyślij zmiany do repozytorium. Potem otwórz **Actions → Wydanie nowej wersji →
-Run workflow**. Jeśli w Settings → Secrets and variables → Actions → **Variables** ustawisz `AUTO_WYDANIE` = `tak`, GitHub zrobi to sam po każdej zmianie numeru wersji. GitHub zbuduje, podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z całą zawartością klucza prywatnego
-(Settings → Secrets and variables → Actions). Repozytorium musi być publiczne, bo panel pobiera pliki bez logowania.
-
-**Ręcznie:** `python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin klucz.pem wydanie`, a potem wyślij oba pliki z folderu `wydanie` na serwer.
-
-**Własna wersja z własnym kluczem:** `openssl ecparam -name prime256v1 -genkey -noout -out klucz.pem` i wpisz jego część publiczną do `src/update_key.h`.
 
 ## Pierwsze uruchomienie
 
@@ -64,8 +24,27 @@ Run workflow**. Jeśli w Settings → Secrets and variables → Actions → **Va
 3. W SUPLA Cloud, w zakładce **Aplikacje**, włącz rejestrację aplikacji. Gdy pojawi się „Supla Watch ESP32-C6”, przypisz jej identyfikator dostępu.
    Panel zobaczy tylko kanały z lokalizacji tego identyfikatora.
 4. Po połączeniu otwórz stronę pod adresem z ekranu. Dopiero teraz widać resztę ustawień. Na stronie **Kanały** wybierz kanały i wpisz komendy głosowe.
+   Kanały przypisane w SUPLA do innego kanału, np. czujnik bramy, nie są tam wymienione, bo ich stan widać przy kanale głównym.
 
 Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania - konfiguruj panel w zaufanym miejscu.
+
+## Aktualizacja
+
+### Aktualizacja z internetu
+
+Naciśnij **BOOT** i dotknij **Sprawdź**. Jeśli jest nowsza wersja, przycisk zmieni się w **Aktualizuj**. To samo jest na stronie „Aktualizacja”.
+Panel sam niczego nie instaluje.
+
+### Aktualizacja przez stronę
+
+Strona **Aktualizacja** panelu przyjmuje plik `.bin` bez podłączania kabla. Wskaż `SuplaWatch.bin` z
+[najnowszego wydania](https://github.com/Lector81/SuplaWatch/releases/latest) (plik `SuplaWatch_factory_0x0.bin` też zadziała, panel weźmie z niego właściwą część). Ustawienia, nagrania i historia zostają.
+
+- Panel sprawdza, czy to program Supla Watch dla ESP32-C6, i sumę kontrolną całości. Nowa wersja zaczyna działać dopiero po poprawnym odebraniu.
+- Jeśli nowa wersja zrestartuje się lub zawiesi w pierwszych 30 s, wraca poprzednia. Nie odłączaj zasilania przez pierwsze pół minuty po aktualizacji,
+  bo to też cofnie zmianę.
+
+Ustawienia ze starszej wersji (Wi-Fi, SUPLA, dwie bramy, ich komendy głosowe, opóźnienie) są przenoszone automatycznie.
 
 ## Ekran
 
@@ -117,10 +96,11 @@ Gdy ta sama komenda jest przy dwóch kanałach, panel odpowie „niejednoznaczne
 Panel stale słucha mikrofonu, a po wykryciu mowy wysyła do 4 s nagrania do **Groq (Whisper)** albo własnego serwera. Klucz Groq: console.groq.com.
 Limit: 15 zapytań na minutę. Certyfikat Groq nie jest weryfikowany.
 
-## Wlasny serwer rozpoznawania mowy (zamiast Groq)
-Na stronie „Głos” mozna wpisac adres wlasnego serwera w sieci lokalnej (np. `http://192.168.8.50:8000`,
-opcjonalnie haslo). Panel wysyla wtedy nagranie zwyklym HTTP (bez TLS, wiec bez problemow z pamiecia) zamiast do Groq.
-Serwer musi obslugiwac zapytanie `POST /openai/v1/audio/transcriptions` w formacie API OpenAI. Puste pole adresu = Groq.
+### Własny serwer rozpoznawania mowy (zamiast Groq)
+
+Na stronie „Głos” można wpisać adres własnego serwera w sieci lokalnej (np. `http://192.168.8.50:8000`, opcjonalnie hasło).
+Panel wysyła wtedy nagranie zwykłym HTTP bez szyfrowania zamiast do Groq. Serwer musi obsługiwać zapytanie
+`POST /openai/v1/audio/transcriptions` w formacie API OpenAI. Puste pole adresu = Groq.
 
 ## Mówione komunikaty zwrotne
 
@@ -155,7 +135,56 @@ obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w
 - Hasło Wi-Fi, opcjonalne hasło konta SUPLA i klucze usług głosowych panel musi znać, żeby się połączyć, dlatego są w pamięci flash niezaszyfrowane.
   Może je odczytać ktoś, kto podłączy płytkę do komputera. Przytrzymanie BOOT przez 20 s usuwa ustawienia z panelu,
   ale ślady haseł mogą zostać w pamięci. Przed oddaniem lub sprzedażą płytki skasuj ją całą, np. `esptool erase_flash`.
-- **Licencja:** do kodu SUPLA dochodzi dekoder MP3 Helix (RealNetworks RPSL/RCSL, katalog `src/libhelix-mp3`) i sterownik ES8311 (Apache-2.0, z przykładów Waveshare).
-- **Licencja SUPLA:** kod w `src/supla_common/` pochodzi z projektu SUPLA (AC SOFTWARE, GPL-2.0-or-later). Ten firmware, jako
+
+## Wsparcie projektu
+
+Supla Watch jest darmowy. Jeśli Ci się przydaje i chcesz wesprzeć jego rozwój, możesz przekazać dowolną darowiznę:
+
+- [PayPal](https://www.paypal.com/paypalme/Lector)
+- [buycoffee.to](https://buycoffee.to/lector)
+
+Darowizna jest dobrowolna i niczego nie odblokowuje: wszystkie funkcje są dostępne dla każdego. Dziękuję!
+
+## Dla programistów
+
+### Kompilacja i wgranie kablem
+
+Wymagane: VS Code z PlatformIO albo `pip install platformio`.
+
+```
+pio run -t upload       # kompilacja i wgranie przez USB-C (zachowuje ustawienia)
+pio device monitor      # podgląd logów
+```
+
+Plik `.pio/build/esp32c6/firmware.factory.bin` można też wgrać pod adres `0x0` przez https://espressif.github.io/esptool-js/ -
+to **kasuje ustawienia** panelu.
+
+### Źródło aktualizacji
+
+Adres źródła jest wpisany na stałe w `src/version.h` (`UPDATE_URL`):
+
+- `Lector81/SuplaWatch` (domyślnie) - najnowsze wydanie (Release) publicznego repozytorium na GitHubie,
+- można go zmienić na `https://mojadomena.pl/folder` - zwykły serwer https, na którym leżą oba pliki.
+
+### Wydanie nowej wersji
+
+W wydaniu są dwa pliki: `SuplaWatch.bin` i podpisany opis `suplawatch.txt`. Panel instaluje tylko pliki podpisane kluczem prywatnym pasującym do
+`src/update_key.h`, więc podmieniony plik zostanie odrzucony. Klucza prywatnego nie wolno umieszczać w repozytorium; bez niego nie da się wydać
+aktualizacji dla paneli, które już działają.
+
+**Wydanie nowej wersji na GitHubie:** zmień numer w `src/version.h`, opisz zmiany w `ZMIANY.md` i wyślij zmiany do repozytorium. Potem otwórz **Actions → Wydanie nowej wersji →
+Run workflow**. Jeśli w Settings → Secrets and variables → Actions → **Variables** ustawisz `AUTO_WYDANIE` = `tak`, GitHub zrobi to sam po każdej zmianie numeru wersji. GitHub zbuduje, podpisze i opublikuje pliki. Wymaga to jednorazowo sekretu `PODPIS_KLUCZ` z całą zawartością klucza prywatnego
+(Settings → Secrets and variables → Actions). Repozytorium musi być publiczne, bo panel pobiera pliki bez logowania.
+
+**Ręcznie:** `python3 tools/podpisz.py .pio/build/esp32c6/firmware.bin klucz.pem wydanie`, a potem wyślij oba pliki z folderu `wydanie` na serwer.
+
+**Własna wersja z własnym kluczem:** `openssl ecparam -name prime256v1 -genkey -noout -out klucz.pem` i wpisz jego część publiczną do `src/update_key.h`.
+
+Stronę instalatora z przeglądarki buduje zadanie „Strona instalatora” po każdym wydaniu (raz trzeba włączyć Settings → Pages → Source: GitHub Actions).
+
+## Licencja
+
+- Do kodu SUPLA dochodzi dekoder MP3 Helix (RealNetworks RPSL/RCSL, katalog `src/libhelix-mp3`) i sterownik ES8311 (Apache-2.0, z przykładów Waveshare).
+- Kod w `src/supla_common/` pochodzi z projektu SUPLA (AC SOFTWARE, GPL-2.0-or-later). Ten firmware, jako
   praca pochodna, również podlega GPL-2.0-or-later - do użytku własnego to bez znaczenia, ale przy udostępnianiu
   firmware'u trzeba udostępnić także źródła.
