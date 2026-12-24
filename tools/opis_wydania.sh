@@ -5,3 +5,4 @@ Z=$("$(dirname "$0")/zmiany.sh" "$1")
 printf '### Co się zmieniło\n%s\n\n' "$Z"
 echo '**Aktualizacja:** na panelu BOOT → Sprawdź → Aktualizuj.'
 echo '**Nowa płytka:** https://lector81.github.io/SuplaWatch/ (kasuje ustawienia).'
+cat "$(dirname "$0")/../.github/wsparcie.md"
