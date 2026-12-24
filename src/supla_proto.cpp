@@ -30,6 +30,7 @@ bool SuplaProto::start(const SuplaProtoIO &io) {
   end();
   io_ = io;
   nch_ = 0;
+  relNew_ = true;
   memset(ch_, 0, sizeof(ch_));
   resultCode_ = 0;
   state_ = SP_REGISTERING;
@@ -204,6 +205,19 @@ template <typename Pack> void SuplaProto::takePack(Pack &p) {
   }
 }
 
+// Powiazanie liczy sie tylko wtedy, gdy panel widzi oba kanaly - inaczej czujnik nie bylby widoczny nigdzie
+void SuplaProto::takeRelation(int32_t child, int32_t parent, int type) {
+  if (!child || !parent || child == parent) return;       // (0, 0) = pusta lista
+  SuplaChannel *c = nullptr, *p = nullptr;
+  for (int k = 0; k < nch_; k++) {
+    if (ch_[k].id == child) c = &ch_[k];
+    if (ch_[k].id == parent) p = &ch_[k];
+  }
+  if (!p) return;
+  if (type == CHANNEL_RELATION_TYPE_MAIN_TERMOMETER) p->thermoId = child;
+  if (c && p->func && p->parentId != child && !c->parentId) c->parentId = parent;   // dwa kanaly przypisane do siebie nawzajem: jeden zostaje
+}
+
 void SuplaProto::onCall() {
   if (!srpc_) return;
   TsrpcReceivedData rd;
@@ -243,12 +257,14 @@ void SuplaProto::onCall() {
       next = true;
       break;
 
-    case SUPLA_SC_CALL_CHANNEL_RELATION_PACK_UPDATE: {   // ktory termometr nalezy do ktorego termostatu
+    case SUPLA_SC_CALL_CHANNEL_RELATION_PACK_UPDATE: {   // ktory kanal jest przypisany do ktorego
       TSC_SuplaChannelRelationPack *p = rd.data.sc_channel_relation_pack;
       for (int i = 0; p && i < p->count && i < SUPLA_CHANNEL_RELATION_PACK_MAXCOUNT; i++) {
-        if (p->items[i].Type != CHANNEL_RELATION_TYPE_MAIN_TERMOMETER) continue;
-        for (int k = 0; k < nch_; k++)
-          if (ch_[k].id == p->items[i].ParentId) { ch_[k].thermoId = p->items[i].Id; changes_++; }
+        if (relNew_)                                      // serwer po zmianie przysyla cala liste jeszcze raz
+          for (int k = 0; k < nch_; k++) ch_[k].thermoId = ch_[k].parentId = 0;
+        relNew_ = p->items[i].EOL != 0;
+        takeRelation(p->items[i].Id, p->items[i].ParentId, p->items[i].Type);
+        changes_++;
       }
       next = true;
       break;

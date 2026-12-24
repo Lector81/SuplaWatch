@@ -13,6 +13,7 @@ struct SuplaChannel {
   uint8_t sub0;     // czujnik otwarcia: != 0 oznacza "zamkniete"
   uint8_t sub1;     // czujnik czesciowego otwarcia
   int32_t thermoId; // termostat: ID kanalu z pomiarem temperatury (0 = nieznany)
+  int32_t parentId; // kanal przypisany w SUPLA do innego (czujnik bramy, termometr termostatu, licznik...): ID tamtego, 0 = samodzielny
   char caption[48];
 };
 
@@ -82,6 +83,7 @@ class SuplaProto {
   int actionResult_ = 0;
   SuplaChannel ch_[MAX_CHANNELS];
   int nch_ = 0;
+  bool relNew_ = true;   // nastepna paczka powiazan zaczyna pelna liste od nowa
   char token_[257] = "";
   uint32_t tokenLife_ = 0, tokenSeq_ = 0;
   bool verifyDone_ = false;
@@ -93,6 +95,7 @@ class SuplaProto {
   bool sendAction(int32_t channelId, int actionId, const void *param, int size);
 
   template <typename Pack> void takePack(Pack &p);
+  void takeRelation(int32_t child, int32_t parent, int type);
   SuplaChannel *upsert(int32_t id);
   void applyValue(int32_t id, int online, const char *value, const char *sub, int subType, bool hasSubType);
 };

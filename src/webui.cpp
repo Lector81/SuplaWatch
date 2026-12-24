@@ -542,7 +542,7 @@ static void handleChannels() {
   nav("/kanaly");
   savedNote();
   int n = suplaChannelCount();
-  out("<p class=m>Zaznacz kanały, które mają być na ekranie panelu (maksymalnie " + String(MAX_USED) + "). Wybrano: <b id=cnt>" + String(cfg.chCount) + "</b>. Puste pole komendy = komenda wyłączona.</p>");
+  out("<p class=m>Zaznacz kanały, które mają być na ekranie panelu (maksymalnie " + String(MAX_USED) + "). Wybrano: <b id=cnt>" + String(cfg.chCount) + "</b>. Puste pole komendy = komenda wyłączona. Kanały przypisane w SUPLA do innego kanału, na przykład czujnik bramy, nie są tu wymienione.</p>");
   if (!ttsReady()) out("<p class=m>Mówione komunikaty wymagają syntezy mowy - ustaw ją na stronie <a href=/glos>Głos</a>.</p>");
   if (!n) out("<div class=e>Lista kanałów pojawi się po połączeniu z SUPLA. Teraz widać tylko kanały wybrane wcześniej.</div>");
   if (n >= suplaChannelMax()) out("<div class=e>Panel pamięta najwyżej " + String(suplaChannelMax()) + " kanałów. Jeśli któregoś brakuje, ogranicz w SUPLA Cloud lokalizacje przypisane do identyfikatora dostępu panelu.</div>");
@@ -555,7 +555,7 @@ static void handleChannels() {
   for (int pass = 0; pass < 2; pass++)      // potem kanaly do sterowania, na koncu czujniki
     for (int i = 0; i < n; i++) {
       SuplaChanInfo c;
-      if (!suplaChannelGet(i, c) || c.func == 0) continue;
+      if (!suplaChannelGet(i, c) || c.func == 0 || c.child) continue;   // czujnik bramy, termometr termostatu itp. widac przy kanale glownym
       if ((chanKind(c.func) == CK_READONLY) != (pass == 1)) continue;
       bool used = false;
       for (int j = 0; j < cfg.chCount; j++) used |= cfg.ch[j].id == (uint32_t)c.id;

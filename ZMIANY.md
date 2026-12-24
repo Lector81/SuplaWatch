@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.4.3
+- Strona „Kanały” pokazuje tylko kanały główne. Kanały przypisane w SUPLA do innego kanału (czujnik bramy, termometr termostatu, licznik przekaźnika)
+  nie są już wymienione osobno. Wybrane wcześniej zostają na liście, dopóki nie zostaną odznaczone.
+
 ## 1.4.2
 - Ekran stanu połączenia pokazuje siłę Wi-Fi kreskami obok nazwy sieci.
 

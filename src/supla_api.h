@@ -21,6 +21,7 @@ struct SuplaChanInfo {
   int32_t id;
   int32_t func;
   bool online;
+  bool child;          // przypisany do innego kanalu widocznego dla panelu
   char caption[48];
   char state[40];
 };

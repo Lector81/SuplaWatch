@@ -70,6 +70,7 @@ bool suplaChannelGet(int idx, SuplaChanInfo &out) {
     out.id = snap[idx].id;
     out.func = snap[idx].func;
     out.online = snap[idx].online;
+    out.child = snap[idx].parentId != 0;
     ChanColor col;
     chanStateText(snap[idx], false, out.state, sizeof(out.state), col);
     snprintf(out.caption, sizeof(out.caption), "%s", snap[idx].caption);
