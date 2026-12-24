@@ -153,7 +153,8 @@ obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w
 - Połączenia TLS nie weryfikują certyfikatu serwera. Pliki aktualizacji chroni za to podpis cyfrowy.
 - Hasło do strony panelu nie jest nigdzie zapisane. W pamięci jest tylko klucz do jego sprawdzenia, z którego hasła nie da się wprost odczytać.
 - Hasło Wi-Fi, opcjonalne hasło konta SUPLA i klucze usług głosowych panel musi znać, żeby się połączyć, dlatego są w pamięci flash niezaszyfrowane.
-  Może je odczytać ktoś, kto podłączy płytkę do komputera. Przed oddaniem lub sprzedażą skasuj ustawienia: przytrzymaj BOOT przez 20 s.
+  Może je odczytać ktoś, kto podłączy płytkę do komputera. Przytrzymanie BOOT przez 20 s usuwa ustawienia z panelu,
+  ale ślady haseł mogą zostać w pamięci. Przed oddaniem lub sprzedażą płytki skasuj ją całą, np. `esptool erase_flash`.
 - **Licencja:** do kodu SUPLA dochodzi dekoder MP3 Helix (RealNetworks RPSL/RCSL, katalog `src/libhelix-mp3`) i sterownik ES8311 (Apache-2.0, z przykładów Waveshare).
 - **Licencja SUPLA:** kod w `src/supla_common/` pochodzi z projektu SUPLA (AC SOFTWARE, GPL-2.0-or-later). Ten firmware, jako
   praca pochodna, również podlega GPL-2.0-or-later - do użytku własnego to bez znaczenia, ale przy udostępnianiu
