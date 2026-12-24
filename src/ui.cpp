@@ -747,6 +747,40 @@ static void drawUpdPage() {
   homeBar();
 }
 
+// ---------------- Ostrzezenie o otwarciu ----------------
+static bool warnOn = false, warnTouched = false, warnFinger = false, warnArmed = false;
+bool uiWarnTouched() { bool t = warnTouched; warnTouched = false; return t; }
+
+static void drawWarn() {
+  int n = cur.warnCount > 3 ? 3 : cur.warnCount;
+  fillRect(0, 0, W, 38, C_RED);
+  textC(25, kFontM, C_WHITE, "Nadal otwarte!");
+  if (n == 1) {
+    mask2x(kIcons[cur.warn[0].icon], (W - 88) / 2, 52, C_RED);
+    String l[2];
+    int k = wrapLines(cur.warn[0].name, 216, kFontM, l, 2);
+    for (int i = 0; i < k; i++) textC(162 + i * 19, kFontM, C_WHITE, l[i].c_str());
+    textC(k > 1 ? 214 : 200, kFontL, C_WHITE, cur.warn[0].since.c_str());
+  } else {
+    for (int i = 0; i < n; i++) {
+      int y = 44 + i * 62;
+      roundRect(8, y, 224, 58, 10, C_CARD);
+      mask(kIcons[cur.warn[i].icon], 16, y + 7, C_RED);
+      text(72, y + 24, kFontM, C_WHITE, cur.warn[i].name.c_str(), 152);
+      text(72, y + 46, kFontM, C_ORANGE, cur.warn[i].since.c_str(), 152);
+    }
+    if (cur.warnCount > 3) textC(246, kFontS, C_WHITE, ("i jeszcze " + String(cur.warnCount - 3)).c_str());
+  }
+  textC(270, kFontM, C_GREY, "Dotknij, aby wyciszyć");
+}
+
+static bool sameWarn(const UiModel &a, const UiModel &b) {
+  if (a.warnCount != b.warnCount) return false;
+  for (int i = 0; i < 3 && i < a.warnCount; i++)
+    if (a.warn[i].name != b.warn[i].name || a.warn[i].since != b.warn[i].since || a.warn[i].icon != b.warn[i].icon) return false;
+  return true;
+}
+
 bool uiUpdateOpen() { return updOpen; }
 void uiShowUpdate(bool on) {
   dimmer.wake(millis());
@@ -794,9 +828,24 @@ void uiRender(const UiModel &m) {
   bool hint = m.hint != cur.hint || m.holdTitle != cur.holdTitle || m.holdText != cur.holdText || m.holdLeft != cur.holdLeft;
   if (updOpen) {           // strona aktualizacji zaslania wszystko, dane zapamietaj na pozniej
     cur = m;
+    warnOn = false;
     first = false;
     if (hint || updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
     return;
+  }
+  if (m.warnCount > 0 && !m.showStatus) {
+    bool draw = !warnOn || first || !sameWarn(m, cur);
+    cur = m;
+    first = false;
+    if (!warnOn) { warnOn = true; warnArmed = false; warnTouched = false; }
+    if (draw) paint(0, H, drawWarn);
+    return;
+  }
+  if (warnOn) {            // koniec ostrzezenia: zwykly ekran od nowa; palec, ktory jest jeszcze na ekranie, niczym nie steruje
+    warnOn = false;
+    first = true;
+    curtain = curtainTo = 0;
+    openView(V_LIST, 0);
   }
   bool mode = first || m.showStatus != cur.showStatus;
   bool head = mode || m.linkColor != cur.linkColor || m.linkText != cur.linkText || m.clock != cur.clock;
@@ -852,6 +901,19 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     return false;
   }
 
+  // --- ostrzezenie o otwarciu: dotkniecie tylko wycisza
+  if (warnOn) {
+    bool send = view != V_LIST && tSet != INT16_MIN && !tSent;       // nie zgub swiezo ustawionej temperatury
+    if (send) out = {viewCh, OP_TEMP, tSet};
+    if (view != V_LIST) openView(V_LIST, 0);
+    if (!down) {
+      if (warnArmed && warnFinger) warnTouched = true;
+      warnArmed = true;                  // palec, ktory byl na ekranie przed ostrzezeniem, sie nie liczy
+    }
+    warnFinger = down;
+    list.block();
+    return send;
+  }
   if (first || cur.showStatus) {
     curtain = curtainTo = 0;
     if (view != V_LIST) openView(V_LIST, 0);

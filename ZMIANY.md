@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 1.5.0
+- Nowość: **ostrzeżenie o otwarciu**. Gdy brama, furtka, drzwi lub okno są otwarte dłużej niż ustawiony czas, panel pokazuje ostrzeżenie i co minutę gra sygnał,
+  aż do zamknięcia albo dotknięcia ekranu. Z włączoną syntezą mowy mówi też, co jest otwarte.
+- Włączasz je przy kanale na stronie „Kanały”. Wspólny czas (1–120 min), sygnał do wyboru (gong, piski, syrena) i ciszę nocną ustawiasz na stronie „Ekran i dźwięk”.
+
 ## 1.4.4
 - Poprawka: jeden z przypisanych kanałów, na przykład czujnik bramy, nadal był widoczny na stronie „Kanały”. Panel gubił pierwsze powiązanie z listy przysłanej przez serwer.
   Jeśli było to powiązanie termometru z termostatem, w wersji 1.4.3 mogło też zabraknąć pomiaru na ekranie termostatu.

@@ -32,6 +32,9 @@ struct UiModel {
   String holdTitle, holdText;
   int holdLeft = 0;      // sekundy, 0 = bez liczby
   bool holdDanger = false;
+  // Ostrzezenie o otwarciu: zaslania liste, dopoki warnCount > 0. Na ekranie mieszcza sie trzy kanaly.
+  struct Warn { String name, since; uint8_t icon = 0; } warn[3];
+  int warnCount = 0;
 };
 
 void uiBegin();
@@ -41,6 +44,7 @@ void uiConfigChanged();                    // po zmianie ustawien bez restartu
 void uiUpdate(int percent);                // ekran aktualizacji, rysuje od razu; -1 = powrot do zwyklego ekranu
 void uiShowUpdate(bool on);                // strona aktualizacji (klawisz BOOT)
 bool uiUpdateOpen();
+bool uiWarnTouched();                      // dotknieto ekranu ostrzezenia (raz po kazdym dotknieciu)
 void uiWake();                             // rozjasnij ekran
 struct UiAction { int used; ChanOp op; int param; };
 // Obsluga dotyku, przewijania, ekranu rolety i wykresu oraz podswietlenia. true = wykonaj polecenie z out.

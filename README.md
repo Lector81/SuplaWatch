@@ -6,6 +6,7 @@ i steruje nimi dotykiem oraz głosem.
 - bramy, furtki, światła, ściemniacze, rolety, zawory, termostaty, termometry i czujniki, do 16 kanałów na ekranie,
 - wykres temperatury z 24 godzin, 7 albo 30 dni,
 - komendy głosowe po polsku i mówione komunikaty o zmianie stanu (opcjonalnie),
+- ostrzeżenie, gdy brama, drzwi lub okno są za długo otwarte,
 - instalacja z przeglądarki, ustawienia na stronie panelu, aktualizacja z internetu.
 
 **[Zainstaluj z przeglądarki](https://lector81.github.io/SuplaWatch/)** · [Najnowsze wydanie](https://github.com/Lector81/SuplaWatch/releases/latest) · [Co się zmieniło](ZMIANY.md) · [Wesprzyj projekt](#wsparcie-projektu)
@@ -122,6 +123,19 @@ Bez syntezy mowy panel nie mówi, tylko odtwarza krótkie sygnały po komendach 
 
 Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta SD (opcjonalna): **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest
 obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w `/log` widać też stan karty i wynik ostatniego odtwarzania.
+
+## Ostrzeżenie o otwarciu
+
+Panel może ostrzegać, gdy brama, furtka, drzwi lub okno są otwarte za długo. Kanał musi mieć czujnik otwarcia.
+
+1. Na stronie **Kanały** włącz przy kanale „Ostrzegaj, gdy długo otwarte”.
+2. Na stronie **Ekran i dźwięk** ustaw wspólny czas (1–120 min, domyślnie 10) i sygnał: gong, piski albo syrenę. „Odtwórz” gra wybrany sygnał na panelu.
+
+Po przekroczeniu czasu ekran pokazuje, co jest otwarte i od kiedy, a sygnał powtarza się co minutę. Z włączoną syntezą mowy panel mówi też
+np. „Brama wjazdowa jest nadal otwarta.” Dotknięcie ekranu tylko wycisza ostrzeżenie, do zamknięcia i ponownego otwarcia. W czasie **ciszy nocnej** ostrzeżenie
+jest tylko na ekranie. Częściowe otwarcie liczy się jako otwarte. Po ponownym uruchomieniu panelu czas liczy się od nowa.
+
+To przypomnienie, a nie system alarmowy: wymaga połączenia z SUPLA, a głośnik panelu jest mały.
 
 ## Ograniczenia
 

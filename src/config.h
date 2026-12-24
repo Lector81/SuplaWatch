@@ -11,6 +11,7 @@ struct UsedChannel {
   bool invert = false;     // odwroc logike czujnika
   int8_t screen = -1;      // osobny ekran po dotknieciu: 0 = nie, 1 = tak, -1 = domyslnie dla rodzaju kanalu
   bool announce = false;   // mowiony komunikat po zmianie stanu
+  bool warn = false;       // ostrzegaj, gdy kanal jest dlugo otwarty (openwarn.h)
   String sayOn, sayOff;    // wlasna tresc komunikatu (otwarte/wlaczone, zamkniete/wylaczone); pusta = automatyczna
   String phraseA;          // pierwsza komenda glosowa (otworz / wlacz / odslon), pusta = wylaczona
   String phraseB;          // druga komenda glosowa (zamknij / wylacz / zaslon)
@@ -28,6 +29,11 @@ struct Config {
   uint8_t chCount = 0;
   bool soundOn = true;      // komunikaty glosowe i sygnaly
   uint8_t volume = 70;      // glosnosc 0-100
+  // Ostrzezenie o otwarciu (kanaly wlaczane osobno: UsedChannel::warn)
+  uint8_t warnMin = 10;     // po tylu minutach, 1-120
+  uint8_t warnSound = 1;    // sygnal: 0 = gong, 1 = piski, 2 = syrena (signals.h)
+  bool warnQuiet = false;   // cisza nocna: ostrzezenie tylko na ekranie
+  uint16_t warnFrom = 22 * 60, warnTo = 6 * 60;   // minuty od polnocy
   // "Otworz obie bramy": pierwsza od razu, druga po opoznieniu (0 = jednoczesnie)
   uint32_t bothFirst = 0, bothSecond = 0;   // ID kanalow (0 = funkcja wylaczona)
   uint16_t bothDelaySec = 10;

@@ -505,6 +505,9 @@ static void channelRow(uint32_t id, const char *name, int func, const char *stat
         (k == CK_READONLY ? "Podgląd na osobnym ekranie" : "Sterowanie na osobnym ekranie") + "<br><span class=st>" +
         (k == CK_READONLY ? "Dotknięcie kanału otwiera jego ekran" : "Włączone: dotknięcie otwiera ekran sterowania. Wyłączone: przytrzymanie 1 s od razu steruje") + "</span></span></label>");
   }
+  if (chanWarns(func))
+    out("<input type=hidden name=h" + n + " value=1><label class=k><input type=checkbox role=switch class=sw name=w" + n + " value=1" + (u.warn ? " checked" : "") + "><span>Ostrzegaj, gdy długo otwarte<br><span class=st>" +
+        (k == CK_READONLY ? "" : "Wymaga czujnika otwarcia. ") + "Czas i sygnał ustawisz na stronie Ekran i dźwięk</span></span></label>");
   if (chanSpeaks(func) || func == 0) {
     out("<label class=k><input type=checkbox role=switch class=sw name=n" + n + " value=1" + (u.announce ? " checked" : "") + " data-say=" + n + "><span>Komunikat głosowy po zmianie stanu</span></label>");
     out("<div class=two id=say" + n + (u.announce ? ">" : " hidden>"));
@@ -602,6 +605,8 @@ static void saveChannels() {
     u.screen = -1;
     if (server.hasArg("e" + s)) u.screen = server.hasArg("d" + s) ? 1 : 0;
     else for (int j = 0; j < cfg.chCount; j++) if (cfg.ch[j].id == id) u.screen = cfg.ch[j].screen;   // rodzaj kanalu nieznany: bez zmian
+    u.warn = server.hasArg("w" + s);
+    if (!server.hasArg("h" + s)) for (int j = 0; j < cfg.chCount; j++) if (cfg.ch[j].id == id) u.warn = cfg.ch[j].warn;
     u.announce = server.hasArg("n" + s);
     u.sayOn = server.arg("x" + s); u.sayOn.trim();
     u.sayOff = server.arg("y" + s); u.sayOff.trim();
@@ -699,6 +704,12 @@ static void saveVoice() {
 }
 
 // ---- Ekran i dzwiek ----
+static String hm(int m) {
+  char b[8];
+  snprintf(b, sizeof(b), "%02d:%02d", m / 60 % 24, m % 60);
+  return String(b);
+}
+
 static void handleScreen() {
   if (!authOK()) return;
   if (!cfg.setupDone) { redirect("/"); return; }
@@ -721,14 +732,39 @@ static void handleScreen() {
   out("</select><p class=m>Dotknięcie wykresu na panelu przełącza okres na chwilę. Historia pochodzi z SUPLA Cloud, a gdy jest niedostępna - z własnego zapisu panelu.</p></div><div class=c><h2>Dźwięk</h2>");
   check("Komunikaty i sygnały dźwiękowe", "snd", cfg.soundOn);
   field("Głośność (0-100)", "vol", String(cfg.volume), "min=0 max=100 required", "number");
-  out("</div>");
+  out("</div><div class=c><h2>Ostrzeżenie o otwarciu</h2><p class=m>Gdy brama, furtka, drzwi lub okno są otwarte dłużej niż ustawiony czas, panel pokazuje ostrzeżenie i co minutę gra sygnał, "
+      "aż do zamknięcia albo dotknięcia ekranu. Włączasz je przy <a href=/kanaly>kanale</a>.</p><div class=two><div>");
+  field("Ostrzegaj po (min)", "wmin", String(cfg.warnMin), "min=1 max=120 required", "number");
+  out("</div><div><label for=wsnd>Sygnał</label><div style='display:flex;gap:8px'><select id=wsnd name=wsnd>");
+  static const char *const sn[] = {"gong", "piski", "syrena"};
+  for (int i = 0; i < 3; i++) out("<option value=" + String(i) + (cfg.warnSound == i ? " selected>" : ">") + sn[i] + "</option>");
+  out("</select><button type=button class=g id=wplay>Odtwórz</button></div></div></div>");
+  check("Cisza nocna: tylko ostrzeżenie na ekranie, bez dźwięku", "wq", cfg.warnQuiet);
+  out("<div class=two id=wqt0><div>");
+  field("Od", "wqf", hm(cfg.warnFrom), "required", "time");
+  out("</div><div>");
+  field("Do", "wqt", hm(cfg.warnTo), "required", "time");
+  out("</div></div><p class=m id=wmsg role=status>&bdquo;Odtwórz&rdquo; gra na panelu wybrany sygnał z zapisaną głośnością.</p></div>");
   saveBtns();
+  out("<script>(function(){var g=function(i){return document.getElementById(i)},q=document.querySelector('[name=wq]');q.onchange=function(){g('wqt0').hidden=!q.checked};q.onchange();"
+      "g('wplay').onclick=function(){fetch('/sound',{method:'POST',redirect:'manual',body:new URLSearchParams({c:'w'+g('wsnd').value})}).then(function(r){"
+      "if(r.status>=400)throw 0;g('wmsg').textContent=" + String(cfg.soundOn ? "'Panel odtwarza sygnał.'" : "'Dźwięki panelu są wyłączone. Włącz je wyżej i zapisz.'") + "}).catch(function(){g('wmsg').textContent='Nie udało się połączyć z panelem.'})}})()</script>");
   out("<div class=c><h2>Sprawdzenie dźwięku</h2><p class=m>" + esc(audioStatus()) + "</p><form method=post action=/sound style='display:flex;gap:8px;flex-wrap:wrap'>"
       "<button class=g name=c value=play>Odtwórz sygnał</button><button class=g name=c value=sd>Zamontuj kartę SD ponownie</button></form></div>");
   pageEnd();
 }
 
+static int parseHm(const String &s, int def) {
+  int h, m;
+  return sscanf(s.c_str(), "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : def;
+}
+
 static void saveScreen() {
+  cfg.warnMin = constrain(server.arg("wmin").toInt(), 1, 120);
+  cfg.warnSound = constrain(server.arg("wsnd").toInt(), 0, 2);
+  cfg.warnQuiet = server.hasArg("wq");
+  cfg.warnFrom = parseHm(server.arg("wqf"), cfg.warnFrom);
+  cfg.warnTo = parseHm(server.arg("wqt"), cfg.warnTo);
   int days = server.arg("cdays").toInt();
   cfg.chartDays = days == 1 || days == 30 ? days : 7;
   cfg.touchAct = server.hasArg("touch");
@@ -746,7 +782,10 @@ static void handleSound() {
     redirect("/glos");
     return;
   }
-  if (server.arg("c") == "sd") audioRemount();
+  if (server.arg("c")[0] == 'w') {     // proba sygnalu ostrzezenia: w0, w1, w2
+    audioWarnStop();
+    audioWarn(constrain(server.arg("c").substring(1).toInt(), 0, 2));
+  } else if (server.arg("c") == "sd") audioRemount();
   else audioBeep(1200);
   redirect("/ekran");
 }

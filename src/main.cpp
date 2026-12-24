@@ -20,6 +20,8 @@
 #include "ota.h"
 #include "version.h"
 #include "voice.h"
+#include "openwarn.h"
+#include <esp_timer.h>
 
 static const int BOOT_BTN = 9;                       // wcisniety = stan niski
 static const uint32_t PASS_RESET_MS = 10000;         // przytrzymanie BOOT odblokowujace nadanie nowego hasla
@@ -126,19 +128,30 @@ static String speechText(int i, const SuplaUsed &u, ChanEvent prev, ChanEvent no
 }
 static String sentText(const SuplaUsed &u) { return String(u.name) + ": wysłano polecenie."; }
 
+static String stillOpenText(const SuplaUsed &u) {
+  char t[136];
+  announceStillOpen(u.name, t, sizeof(t));
+  return String(t);
+}
+
 // Pobiera na zapas zdania, ktorych jeszcze nie ma w pamieci - po jednym, gdy panel nic nie mowi
 static void prepareSpeech() {
   static int next = 0;
   static uint32_t lastTry = 0, gen = 0;
   if (gen != cfgGen) { gen = cfgGen; next = 0; }
-  if (next >= cfg.chCount * 3 || millis() < 30000 || millis() - lastTry < 3000) return;
+  if (next >= cfg.chCount * 4 || millis() < 30000 || millis() - lastTry < 3000) return;
   if (!cfg.soundOn || !ttsReady() || suplaStatus.link != SL_OK || !audioIdle()) return;
   lastTry = millis();
-  while (next < cfg.chCount * 3) {
-    int i = next / 3, k = next % 3;
+  while (next < cfg.chCount * 4) {
+    int i = next / 4, k = next % 4;
     next++;
     SuplaUsed u;
-    if (!cfg.ch[i].announce || !suplaUsedGet(i, u) || !u.known || !chanSpeaks(u.func)) continue;
+    if (!(k == 3 ? cfg.ch[i].warn : cfg.ch[i].announce) || !suplaUsedGet(i, u) || !u.known || !chanSpeaks(u.func)) continue;
+    if (k == 3) {
+      if (!chanWarns(u.func) || u.event == CE_NONE) continue;
+      audioPrepare(stillOpenText(u).c_str());
+      return;
+    }
     bool noState = (u.kind == CK_GATE || u.kind == CK_LOCK) && u.event == CE_NONE;
     if (noState && k > 0) continue;
     String t = noState ? sentText(u) : k == 0 ? speechText(i, u, CE_OFF, CE_ON) : k == 1 ? speechText(i, u, CE_ON, CE_OFF) : String();
@@ -197,6 +210,67 @@ static void notifyChanges() {
   if (seq != lastCmdSeq) {
     lastCmdSeq = seq;
     setNotice(String((const char *)suplaStatus.cmdMsg));
+  }
+}
+
+// ---- Ostrzezenie o otwarciu: sygnal i zdanie co minute, az do zamkniecia albo dotkniecia ekranu ----
+static OpenWarn openWarn;
+static uint32_t upSec() { return (uint32_t)(esp_timer_get_time() / 1000000); }
+
+static bool quietNow() {
+  time_t t = time(nullptr);
+  if (!cfg.warnQuiet || t < 1700000000) return false;      // godzina jeszcze nieznana: lepiej ostrzec
+  struct tm tmv;
+  localtime_r(&t, &tmv);
+  return inQuiet(tmv.tm_hour * 60 + tmv.tm_min, cfg.warnFrom, cfg.warnTo);
+}
+
+static void warnTick() {
+  static uint32_t last = 0, soundAt = 0;
+  static int active = 0;
+  uint32_t now = upSec();
+  bool muted = uiWarnTouched();
+  if (muted) { openWarn.mute(now, cfg.warnMin); logf("ostrzezenie wyciszone"); }
+  if (!muted && millis() - last < 250) return;
+  last = millis();
+  int n = 0;
+  for (int i = 0; i < cfg.chCount; i++) {
+    SuplaUsed u;
+    bool ok = suplaUsedGet(i, u) && u.known && suplaStatus.link == SL_OK && chanWarns(u.func);
+    openWarn.feed(i, cfg.chCount, cfg.ch[i].id, cfg.ch[i].warn, ok ? u.event : CE_NONE, now);
+    n += openWarn.active(i, now, cfg.warnMin);
+  }
+  if (!n && active) audioWarnStop();
+  bool more = n > active;                                  // doszedl kolejny kanal: nie czekaj do nastepnej minuty
+  if (more) logf("ostrzezenie: za dlugo otwarte, kanalow: %d", n);
+  active = n;
+  if (!n || quietNow()) return;
+  if (more) uiWake();
+  if ((!more && soundAt && now - soundAt < 60) || !audioIdle()) { if (more) soundAt = 0; return; }
+  soundAt = now | 1;
+  uiWake();
+  audioWarn(cfg.warnSound);
+  for (int i = 0, said = 0; ttsReady() && i < cfg.chCount && said < 3; i++) {
+    SuplaUsed u;
+    if (openWarn.active(i, now, cfg.warnMin) && suplaUsedGet(i, u)) { audioWarnSay(stillOpenText(u).c_str()); said++; }
+  }
+}
+
+static void fillWarn(UiModel &m) {
+  uint32_t now = upSec();
+  for (int i = 0; i < cfg.chCount; i++) {
+    SuplaUsed u;
+    if (!openWarn.active(i, now, cfg.warnMin) || !suplaUsedGet(i, u)) continue;
+    if (m.warnCount < 3) {
+      uint32_t t = openWarn.minutes(i, now);
+      char b[24];
+      if (t < 60) snprintf(b, sizeof(b), "od %u min", (unsigned)t);
+      else snprintf(b, sizeof(b), "od %u h %02u min", (unsigned)(t / 60), (unsigned)(t % 60));
+      m.warn[m.warnCount].name = u.name;
+      m.warn[m.warnCount].since = b;
+      m.warn[m.warnCount].icon = u.icon;
+    }
+    m.warnCount++;
   }
 }
 
@@ -313,6 +387,7 @@ static void render() {
   else if (!since) since = millis() | 1;
   else if (millis() - since >= (waiting ? 2000u : 3000u)) { waiting = !waiting; since = 0; }
   m.showStatus = waiting;
+  fillWarn(m);
   uiRender(m);
 }
 
@@ -341,6 +416,7 @@ void loop() {
   leavePortalIfConnected();
   bootButton();
   notifyChanges();
+  warnTick();
   prepareSpeech();
   historyTick();
   otaConfirmTick();

@@ -32,6 +32,11 @@ static bool isBinarySensor(int f) {
   }
 }
 
+bool chanWarns(int f) {
+  ChanKind k = chanKind(f);
+  return k == CK_GATE || k == CK_LOCK || (isOpeningSensor(f) && f != SUPLA_CHANNELFNC_OPENINGSENSOR_ROLLERSHUTTER);
+}
+
 bool chanSpeaks(int f) { return chanKind(f) != CK_READONLY || isOpeningSensor(f) || isBinarySensor(f); }
 
 ChanEvent chanEvent(const SuplaChannel &c, bool invert) {
@@ -80,6 +85,12 @@ static Gender genderOf(const char *name) {
   if (ends(w, n, "a")) return F;
   if (ends(w, n, "o") || ends(w, n, "e") || ends(w, n, "ę") || ends(w, n, "um")) return N;
   return M;   // spolgloska, a takze przymiotnik meski ("Główny wyłącznik")
+}
+
+void announceStillOpen(const char *name, char *out, int n) {
+  static const char *const end[] = {"y", "a", "e", "e"};
+  Gender g = genderOf(name);
+  snprintf(out, n, "%s %s nadal otwart%s.", name, g == P ? "są" : "jest", end[g]);
 }
 
 void announceText(int f, const char *name, ChanEvent prev, ChanEvent now, char *out, int n) {

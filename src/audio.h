@@ -11,6 +11,9 @@ bool audioHistory(uint32_t channelId, int days);   // pobranie historii temperat
 bool audioUpdate(bool install);              // sprawdzenie lub pobranie nowej wersji programu
 bool audioIdle();                       // kolejka pusta i nic nie gra
 void audioBeep(int hz);                 // krotki sygnal potwierdzenia (kolejkowany)
+void audioWarn(int signal);             // sygnal ostrzezenia o otwarciu (signals.h, kolejkowany)
+void audioWarnSay(const char *text);    // zdanie po sygnale ostrzezenia
+void audioWarnStop();                   // ucisza sygnal i kasuje czekajace ostrzezenia
 void audioRemount();                    // ponowne zamontowanie karty SD (wynik w dzienniku)
 String audioStatus();                   // stan karty SD i ostatniego odtwarzania
 bool audioReadMic16k(int16_t *mono512);  // 512 probek mono 16 kHz z mikrofonu (blokuje ok. 32 ms)

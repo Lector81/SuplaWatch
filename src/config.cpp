@@ -60,6 +60,11 @@ void configLoad() {
   cfg.dimLevel = min((int)prefs.getUChar("diml", 8), 100);
   cfg.chartDays = prefs.getUChar("cdays", 7);
   if (cfg.chartDays != 1 && cfg.chartDays != 30) cfg.chartDays = 7;
+  cfg.warnMin = constrain((int)prefs.getUChar("wmin", 10), 1, 120);
+  cfg.warnSound = min((int)prefs.getUChar("wsnd", 1), 2);
+  cfg.warnQuiet = prefs.getBool("wq", false);
+  cfg.warnFrom = prefs.getUShort("wqf", 22 * 60) % 1440;
+  cfg.warnTo = prefs.getUShort("wqt", 6 * 60) % 1440;
   cfg.chCount = 0;
   if (prefs.isKey("chn")) {
     int n = prefs.getUChar("chn", 0);
@@ -70,6 +75,7 @@ void configLoad() {
       uint8_t f = prefs.getUChar(key(k, "f", i), 0);
       u.invert = f & 1;
       u.screen = f & 32 ? (f & 16 ? 1 : 0) : -1;
+      u.warn = f & 64;
       u.announce = f & 14;   // bity 1-2: dawne komunikaty MP3
       u.sayOn = prefs.getString(key(k, "n", i), "");
       u.sayOff = prefs.getString(key(k, "o", i), "");
@@ -126,7 +132,7 @@ void configSave() {
     char k[12];
     const UsedChannel &u = cfg.ch[i];
     prefs.putUInt(key(k, "id", i), u.id);
-    prefs.putUChar(key(k, "f", i), (u.invert ? 1 : 0) | (u.announce ? 8 : 0) | (u.screen >= 0 ? 32 : 0) | (u.screen > 0 ? 16 : 0));
+    prefs.putUChar(key(k, "f", i), (u.invert ? 1 : 0) | (u.announce ? 8 : 0) | (u.screen >= 0 ? 32 : 0) | (u.screen > 0 ? 16 : 0) | (u.warn ? 64 : 0));
     prefs.putString(key(k, "n", i), u.sayOn);
     prefs.putString(key(k, "o", i), u.sayOff);
     prefs.putString(key(k, "a", i), u.phraseA);
@@ -141,6 +147,11 @@ void configSave() {
   prefs.putUChar("bright", cfg.brightness);
   prefs.putUShort("dims", cfg.dimSec);
   prefs.putUChar("diml", cfg.dimLevel);
+  prefs.putUChar("wmin", cfg.warnMin);
+  prefs.putUChar("wsnd", cfg.warnSound);
+  prefs.putBool("wq", cfg.warnQuiet);
+  prefs.putUShort("wqf", cfg.warnFrom);
+  prefs.putUShort("wqt", cfg.warnTo);
   prefs.putBool("snd", cfg.soundOn);
   prefs.putUChar("vol", cfg.volume);
   prefs.putString("webkey", cfg.webKey);

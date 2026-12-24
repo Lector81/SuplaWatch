@@ -1,4 +1,8 @@
 // Test na komputerze: stan i akcje kanalow, dopasowanie komend glosowych, dotyk i przygaszanie.
+#include <algorithm>
+#include <vector>
+#include "openwarn.h"
+#include "signals.h"
 #include <Arduino.h>
 #include "config.h"
 #include "channels.h"
@@ -236,6 +240,38 @@ int main() {
     TouchStart t;
     CHECK(!t.feed(true, 120, 250)); CHECK(!t.feed(true, 118, 74)); CHECK(t.feed(true, 119, 76)); CHECK(t.y == 76);
     CHECK(t.feed(true, 119, 130)); CHECK(!t.feed(false, 0, 0)); CHECK(!t.feed(true, 119, 130)); CHECK(t.feed(true, 119, 131));
+  }
+  {  // ostrzezenie o otwarciu, limit 10 min
+    OpenWarn w;
+    auto all = [&](ChanEvent a, ChanEvent b, uint32_t t) { w.feed(0, 2, 101, true, a, t); w.feed(1, 2, 102, false, b, t); };
+    all(CE_OFF, CE_ON, 5); all(CE_ON, CE_ON, 100); CHECK(!w.active(0, 699, 10)); CHECK(w.active(0, 700, 10) && w.minutes(0, 700) == 10);
+    CHECK(!w.active(1, 9000, 10));                                     // ostrzeganie wylaczone przy kanale
+    all(CE_PARTIAL, CE_ON, 710); CHECK(w.active(0, 710, 10));          // czesciowo = nadal otwarte, bez liczenia od nowa
+    all(CE_NONE, CE_NONE, 720); CHECK(!w.active(0, 720, 10));          // brak polaczenia: cisza
+    all(CE_ON, CE_ON, 730); CHECK(w.active(0, 730, 10));
+    w.feed(0, 2, 102, true, CE_ON, 740); w.feed(1, 2, 101, true, CE_ON, 740);   // zamiana kolejnosci na stronie
+    CHECK(w.active(0, 740, 10) && w.active(1, 740, 10) && w.minutes(1, 740) == 10 && w.minutes(0, 740) == 12);
+    w.mute(740, 10); CHECK(!w.active(0, 5000, 10) && !w.active(1, 5000, 10));
+    w.feed(1, 2, 101, true, CE_NONE, 5001); w.feed(1, 2, 101, true, CE_ON, 5002); CHECK(!w.active(1, 5002, 10));   // wyciszenie przetrwa zanik lacznosci
+    w.feed(1, 2, 101, true, CE_OFF, 5003); w.feed(1, 2, 101, true, CE_ON, 5010); CHECK(!w.active(1, 5609, 10) && w.active(1, 5610, 10));
+    CHECK(!w.active(5, 5610, 10));
+    CHECK(inQuiet(1320, 1320, 360) && inQuiet(0, 1320, 360) && !inQuiet(360, 1320, 360) && !inQuiet(720, 1320, 360) && inQuiet(800, 780, 840) && !inQuiet(840, 780, 840) && !inQuiet(5, 5, 5));
+    CHECK(chanWarns(20) && chanWarns(30) && chanWarns(10) && chanWarns(90) && chanWarns(60) && !chanWarns(110) && !chanWarns(130) && !chanWarns(40) && !chanWarns(140));
+    char t[136];
+    auto still = [&](const char *n, const char *e) { announceStillOpen(n, t, sizeof(t)); return !strcmp(t, e); };
+    CHECK(still("Brama wjazdowa", "Brama wjazdowa jest nadal otwarta.") && still("Drzwi balkonowe", "Drzwi balkonowe są nadal otwarte.") && still("Okno w kuchni", "Okno w kuchni jest nadal otwarte.") && still("Garaż", "Garaż jest nadal otwarty."));
+    // sygnaly: dlugosc, bez przesterowania, koniec w ciszy; zapisuje tez pliki do posluchania
+    static const int len[] = {54400, 69120, 80000};
+    for (int k = 0; k < SIG_COUNT; k++) {
+      SignalGen g; g.begin(k);
+      std::vector<int16_t> all; int16_t b[128]; int n, peak = 0, jump = 0;
+      while ((n = g.fill(b, 128)) > 0 && all.size() < 200000) all.insert(all.end(), b, b + n);
+      for (size_t i = 0; i < all.size(); i++) { peak = std::max(peak, abs((int)all[i])); if (i) jump = std::max(jump, abs(all[i] - all[i - 1])); }
+      printf("sygnal %d: %zu probek, szczyt %d, najwiekszy skok %d\n", k, all.size(), peak, jump);
+      CHECK((int)all.size() == len[k] && peak > 12000 && peak < 30000 && abs(all.front()) < 300 && abs(all.back()) < 300);
+      char fn[32]; snprintf(fn, sizeof(fn), "/tmp/sygnal_%d.raw", k);
+      if (FILE *f = fopen(fn, "wb")) { fwrite(all.data(), 2, all.size(), f); fclose(f); }
+    }
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);
   return bad ? 1 : 0;

@@ -77,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.4.4 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.5.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -174,6 +174,24 @@ int main() {
     pullDown(); run(200000); ust = UP_DOWNLOADING; upct = 7; urev++; run(50); say("aktualizacja ze strony: ekran sam pokazuje postep", uiUpdateOpen() && !same()); save("a_ze_strony.ppm");
     ust = UP_ERROR; urev++; run(1000); say("po bledzie komunikat zostaje na ekranie", uiUpdateOpen()); run(61000); uiRender(m); run(100); say("potem wraca do listy", !uiUpdateOpen() && same());
     ust = UP_CHECKING; urev++; run(1000); say("samo sprawdzanie ze strony nie zaslania ekranu", !uiUpdateOpen()); ust = UP_IDLE; urev++;
+  }
+  {  // ostrzezenie o otwarciu
+    run(4000); uiRender(m); run(200);
+    static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
+    auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto on = [&](int n) { m.warnCount = n; uiRender(m); };
+    m.warn[0] = {"Brama wjazdowa", "od 12 min", (uint8_t)0}; m.warn[1] = {"Drzwi balkonowe w salonie", "od 1 h 05 min", (uint8_t)0}; m.warn[2] = {"Okno w kuchni", "od 10 min", (uint8_t)0};
+    { SuplaUsed u; for (int i = 0; i < 3; i++) { suplaUsedGet(1, u); m.warn[i].icon = u.icon; } }
+    on(4); save("o_cztery.ppm"); on(2); save("o_dwa.ppm"); on(1); save("o_jeden.ppm"); say("ostrzezenie zaslania liste", !same());
+    run(100); say("bez dotkniecia nic", !uiWarnTouched());
+    q = tap(45, 210, 1200); say("dotkniecie wycisza i niczym nie steruje", q.used == -1 && uiWarnTouched() && !uiWarnTouched());
+    on(0); run(100); say("po ostrzezeniu wraca ta sama lista", same());
+    lastAct = {-1, OP_HOLD, 0}; run(100, true, 130); on(1); run(1500, true, 130); run(50); say("palec sprzed ostrzezenia nie wycisza ani nie steruje", !uiWarnTouched() && lastAct.used == -1);
+    run(100, true, 130); on(0); run(1500, true, 130); run(100); say("palec trzymany po ostrzezeniu nie steruje", lastAct.used == -1 && viewIndex() < 0 && same());
+    open(9); tx = 200; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; on(1); run(100); say("ostrzezenie nie gubi ustawianej temperatury", lastAct.op == OP_TEMP && lastAct.used == 9); on(0); run(100);
+    tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); run(300); on(1); run(50); on(0); run(100); say("ostrzezenie na rozwinietym ekranie stanu", curtainShown() == 0);
+    on(1); uiShowUpdate(true); run(50); uiRender(m); { static uint16_t w1[284][240]; memcpy(w1, screen, sizeof(w1)); uiShowUpdate(false); uiRender(m); run(50); say("BOOT ma pierwszenstwo, potem ostrzezenie wraca", memcmp(w1, screen, sizeof(w1)) && !same()); }
+    run(300000); say("dluzsza bezczynnosc nie zamyka ostrzezenia", !same()); m.showStatus = true; uiRender(m); m.showStatus = false; on(0); run(200); 
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");

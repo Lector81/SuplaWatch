@@ -2,6 +2,7 @@
 #include "config.h"
 #include "eventlog.h"
 #include "mp3_decode.h"
+#include "signals.h"
 #include "tts.h"
 #include "ota.h"
 #include "updater.h"
@@ -29,7 +30,7 @@ static SemaphoreHandle_t statMux = nullptr;
 static String lastPlayed = "-";
 static String lastError = "";
 
-struct Req { char kind; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas
+struct Req { char kind; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
 
 static bool mountSd();
 
@@ -294,12 +295,33 @@ static void playBeep(int hz) {
   quietUntilMs = millis() + 600;
 }
 
+// Ostrzezenie o otwarciu. Zmiana warnSeq przerywa sygnal i uniewaznia to, co czeka w kolejce.
+static volatile uint32_t warnSeq = 0;
+static bool warnValid(const Req &r) { return strtoul(r.name, nullptr, 10) == warnSeq; }
+
+static void playWarn(const Req &r) {
+  static SignalGen gen;
+  int16_t b[128];
+  PlayCtx ctx = {false};
+  playing = true;
+  if (onFormat(SignalGen::RATE, &ctx)) {
+    gen.begin(atoi(r.text));
+    for (int n; warnValid(r) && !otaActive() && (n = gen.fill(b, 128)) > 0;) onPcm(b, n, nullptr);
+    writeSilence(150);
+    digitalWrite(PA_CTRL, LOW);
+  }
+  playing = false;
+  quietUntilMs = millis() + 600;
+}
+
 static void audioTask(void *) {
   Req r;
   for (;;) {
     if (xQueueReceive(q, &r, portMAX_DELAY) == pdTRUE) {
       if (otaActive()) continue;      // w trakcie aktualizacji nic nie pobieramy i nie odtwarzamy
-      if (r.kind == 'S') playSpeech(r);
+      if (r.kind == 'S' || (r.kind == 'W' && warnValid(r))) playSpeech(r);
+      else if (r.kind == 'W') continue;
+      else if (r.kind == 'A') { if (warnValid(r)) playWarn(r); }
       else if (r.kind == 'H') {
         playing = true;          // nasluch oddaje pamiec na czas pobierania
         waitVoiceMemory();
@@ -353,6 +375,17 @@ static void speech(char kind, const char *text) {
   if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam: %s", text);
 }
 void audioSay(const char *text) { speech('S', text); }
+static void warnReq(char kind, const char *text) {
+  if (!q || !cfg.soundOn) return;
+  Req r = {};
+  r.kind = kind;
+  snprintf(r.name, sizeof(r.name), "%lu", (unsigned long)warnSeq);
+  snprintf(r.text, sizeof(r.text), "%s", text);
+  xQueueSend(q, &r, 0);
+}
+void audioWarn(int signal) { warnReq('A', String(signal).c_str()); }
+void audioWarnSay(const char *text) { warnReq('W', text); }
+void audioWarnStop() { warnSeq = warnSeq + 1; }
 void audioPrepare(const char *text) { speech('P', text); }
 bool audioHistory(uint32_t id, int days) {
   if (!q) return false;
