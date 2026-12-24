@@ -1,5 +1,7 @@
 # Supla Watch – panel SUPLA na Waveshare ESP32-C6-Touch-LCD-1.83
 
+![Supla Watch: lista kanałów, ekran bramy i wykres temperatury](grafiki/okladka.png)
+
 Mały panel dotykowo-głosowy do SUPLA. Łączy się z serwerem SUPLA jak aplikacja na telefonie, pokazuje wybrane kanały ze stanem na żywo
 i steruje nimi dotykiem oraz głosem.
 
@@ -12,6 +14,8 @@ i steruje nimi dotykiem oraz głosem.
 **[Zainstaluj z przeglądarki](https://lector81.github.io/SuplaWatch/)** · [Najnowsze wydanie](https://github.com/Lector81/SuplaWatch/releases/latest) · [Co się zmieniło](ZMIANY.md) · [Wesprzyj projekt](#wsparcie-projektu)
 
 To projekt hobbystyczny, niezwiązany z producentem SUPLA. Działa na prawdziwej płytce i jest dalej rozwijany.
+
+![Ekrany panelu: lista kanałów, brama, roleta, ściemniacz, termostat, wykres temperatury, ostrzeżenie o otwarciu, stan połączenia](grafiki/ekrany.png)
 
 ## Instalacja z przeglądarki
 
@@ -26,6 +30,8 @@ wydanie, bez instalowania programów na komputerze. Kasuje przy tym wszystko z p
    Panel zobaczy tylko kanały z lokalizacji tego identyfikatora.
 4. Po połączeniu otwórz stronę pod adresem z ekranu. Dopiero teraz widać resztę ustawień. Na stronie **Kanały** wybierz kanały i wpisz komendy głosowe.
    Kanały przypisane w SUPLA do innego kanału, np. czujnik bramy, nie są tam wymienione, bo ich stan widać przy kanale głównym.
+
+![Strona Kanały: komendy głosowe, kolejność, ostrzeżenie o otwarciu i komunikaty](grafiki/strona-kanaly.png)
 
 Sieć SuplaWatch-XXXX jest otwarta, a strona działa przez HTTP bez szyfrowania - konfiguruj panel w zaufanym miejscu.
 
