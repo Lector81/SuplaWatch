@@ -9,6 +9,7 @@ i steruje nimi dotykiem oraz głosem.
 - wykres temperatury z 24 godzin, 7 albo 30 dni,
 - komendy głosowe po polsku i mówione komunikaty o zmianie stanu (opcjonalnie),
 - wygaszacz z zegarem cyfrowym i pogodą,
+- budzik i przypomnienia,
 - ostrzeżenie, gdy brama, drzwi lub okno są za długo otwarte,
 - instalacja z przeglądarki, ustawienia na stronie panelu, aktualizacja z internetu.
 
@@ -16,7 +17,7 @@ i steruje nimi dotykiem oraz głosem.
 
 To projekt hobbystyczny, niezwiązany z producentem SUPLA. Działa na prawdziwej płytce i jest dalej rozwijany.
 
-![Ekrany panelu: lista kanałów, brama, roleta, zegar i pogoda, termostat, wykres temperatury, ostrzeżenie o otwarciu, stan połączenia](grafiki/ekrany.png)
+![Ekrany panelu: lista kanałów, budziki i przypomnienia, roleta, zegar i pogoda, termostat, wykres temperatury, ostrzeżenie o otwarciu, budzik](grafiki/ekrany.png)
 
 ## Instalacja z przeglądarki
 
@@ -81,7 +82,7 @@ Ustawienia ze starszej wersji (Wi-Fi, SUPLA, dwie bramy, ich komendy głosowe, o
 - **Przygaszanie:** domyślnie po 60 s. Pierwszy dotyk tylko rozjaśnia ekran.
 - **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zostaje, aż przesuniesz palcem od dołu do góry.
 - **Gesty na liście kanałów:** w prawo = zegar i pogoda (z lewej), w lewo = strona aktualizacji (z prawej), od góry w dół = stan połączenia.
-  Powiadomienia wysuwają się z dołu same i znikają po naciśnięciu klawisza.
+  Od dolnej krawędzi w górę = lista budzików i przypomnień, jeśli jakieś są. Powiadomienia wysuwają się z dołu same i znikają po naciśnięciu klawisza.
 - **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s pozwala przez 15 minut nadać nowe hasło do strony,
   po potwierdzeniu numerem i hasłem identyfikatora dostępu z SUPLA Cloud. Przytrzymanie 20 s kasuje **wszystkie** ustawienia. Nie trzymaj BOOT podczas włączania
   zasilania, bo płytka uruchomi się w trybie wgrywania.
@@ -143,6 +144,18 @@ Na stronie **Ekran i dźwięk** ustaw „Wygaszacz po (s)” (0 = tylko gestem).
 
 Pogodę panel pobiera co 20 minut z [Open-Meteo.com](https://open-meteo.com) (dane na licencji CC BY 4.0, bezpłatnie do użytku niekomercyjnego). Zapytanie idzie bez
 szyfrowania i zawiera tylko położenie miejscowości zaokrąglone do około kilometra.
+
+## Budzik i przypomnienia
+
+Na stronie **Budzik** dodasz do 10 budzików i przypomnień. Zaznacz dni tygodnia, w które mają się powtarzać, albo wybierz jeden dzień. Bez dni i daty zadziałają raz,
+o najbliższej takiej godzinie.
+
+- **Budzik** dzwoni do naciśnięcia klawisza, najwyżej 10 minut. „Drzemka” odkłada go o ustawiony czas (domyślnie 10 min).
+- **Przypomnienie** pokazuje treść i odzywa się 5 razy co minutę. Jednorazowe znika z listy po naciśnięciu „OK”.
+- **Lista na ekranie:** przesuń palcem od dolnej krawędzi w górę. Dotknięcie pozycji włącza ją lub wyłącza.
+
+Budzik i przypomnienia mają własną głośność i działają także przy wyłączonych dźwiękach, w czasie ciszy nocnej i bez połączenia z SUPLA. Panel bierze godzinę z internetu,
+więc po zaniku prądu budzik zadziała dopiero po połączeniu z siecią. Przypomnienie, które wypadło, gdy panel był wyłączony, pokaże się po włączeniu (do doby po czasie).
 
 ## Ostrzeżenie o otwarciu
 

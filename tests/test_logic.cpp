@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <vector>
 #include "openwarn.h"
+#include "alarm_book.h"
 #include "weather_parse.h"
 #include "signals.h"
 #include <Arduino.h>
@@ -273,6 +274,33 @@ int main() {
       char fn[32]; snprintf(fn, sizeof(fn), "/tmp/sygnal_%d.raw", k);
       if (FILE *f = fopen(fn, "wb")) { fwrite(all.data(), 2, all.size(), f); fclose(f); }
     }
+  }
+  {  // budziki i przypomnienia, czas polski
+    setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); tzset();
+    auto at = [](int y, int mo, int d, int h, int mi) { return alarmTime(y, mo - 1, d, h * 60 + mi); };
+    time_t sat = at(2026, 12, 26, 11, 30);                                             // sobota
+    CHECK(alarmNext(420, 31, 0, sat) == at(2026, 12, 28, 7, 0));                       // pn-pt: w poniedzialek
+    CHECK(alarmNext(420, 32, 0, sat) == at(2027, 1, 2, 7, 0) && alarmNext(700, 32, 0, sat) == at(2026, 12, 26, 11, 40));   // tylko soboty, przez Nowy Rok
+    CHECK(alarmNext(420, 127, 0, at(2027, 3, 27, 12, 0)) == at(2027, 3, 28, 7, 0) && at(2027, 3, 28, 7, 0) - at(2027, 3, 27, 7, 0) == 23 * 3600);   // zmiana czasu
+    CHECK(alarmPickDate(700, sat) == 20261226 && alarmPickDate(420, sat) == 20261227 && alarmPickDate(0, at(2026, 12, 31, 23, 0)) == 20270101);
+    AlarmBook b;
+    auto mk = [](bool rem, int min, int days, uint32_t date, const char *t) { Alarm a = {}; a.on = true; a.reminder = rem; a.minute = min; a.days = days; a.date = date; strcpy(a.text, t); return a; };
+    b.set(-1, mk(false, 420, 31, 0, "Praca"), sat); b.set(-1, mk(true, 700, 0, 20261226, "Piekarnik | drzwi"), sat); b.set(-1, mk(false, 700, 0, 20261226, ""), sat);
+    b.tick(sat + 599); CHECK(b.ringing() < 0); b.tick(sat + 600); CHECK(b.ringing() == 1 && b.a[2].due);
+    b.snoozeFor(1, sat + 610, 10); CHECK(b.ringing() == 2); b.stop(2); CHECK(b.ringing() < 0 && b.n == 3 && !b.a[2].on);    // jednorazowy budzik zostaje wylaczony
+    b.tick(sat + 1209); CHECK(b.ringing() < 0); b.tick(sat + 1210); CHECK(b.ringing() == 1);
+    b.stop(1); CHECK(b.n == 2 && !strcmp(b.a[0].text, "Praca") && b.ringing() < 0 && b.dirty);                              // przypomnienie znika
+    b.toggle(1, sat + 2000); CHECK(b.a[1].on && b.a[1].date == 20261227 && b.a[1].next == at(2026, 12, 27, 11, 40));         // wlaczony po terminie: jutro
+    time_t mon = at(2026, 12, 28, 7, 0); b.toggle(1, sat); b.tick(mon); CHECK(b.ringing() == 0 && b.a[0].next == at(2026, 12, 29, 7, 0)); b.tick(mon + 5); b.stop(0); b.tick(mon + 20); CHECK(b.ringing() < 0 && b.a[0].on);
+    b.tick(at(2026, 12, 29, 7, 30)); CHECK(b.ringing() < 0 && b.a[0].next == at(2026, 12, 30, 7, 0));                        // pol godziny po czasie: juz nie dzwoni
+    b.set(-1, mk(true, 480, 0, 20261230, "Leki"), mon); b.a[b.n - 1].text[0] = 'L';
+    char s[1200]; b.encode(s, sizeof(s)); AlarmBook c; c.decode(s); CHECK(c.n == 3 && c.a[0].days == 31 && !strcmp(c.a[2].text, "Leki") && c.a[2].reminder && c.a[2].date == 20261230 && !c.a[1].on);
+    c.tick(at(2026, 12, 30, 12, 0)); CHECK(c.ringing() == 2); c.decode(s); c.tick(at(2027, 1, 2, 12, 0)); CHECK(c.ringing() < 0 && !c.a[2].on);   // panel byl wylaczony: przypomnienie do doby po czasie
+    c.decode("1|1|700|0|20261226|Piekarnik | drzwi\nsmieci\n1|0|9999|0|0|x\n1|0|60|127|0|"); CHECK(c.n == 2 && !strcmp(c.a[0].text, "Piekarnik | drzwi") && c.a[1].text[0] == 0);
+    c.decode(""); CHECK(c.n == 0 && c.ringing() < 0);
+    for (int i = 0; i < 12; i++) c.set(-1, mk(false, i, 127, 0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), sat); CHECK(c.n == 10 && c.encode(s, sizeof(s)) < 1150);
+    char d[40]; auto days = [&](int m) { Alarm a = mk(false, 0, m, 20270105, ""); alarmDays(a, d, sizeof(d)); return std::string(d); };
+    CHECK(days(127) == "codziennie" && days(31) == "pn-pt" && days(96) == "so-nd" && days(5) == "pn, śr" && days(0) == "5.01");
   }
   {  // pogoda: prawdziwa odpowiedz Open-Meteo
     const char *j = "{\"latitude\":52.23,\"elevation\":113.0,\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"temperature_2m\":\"°C\",\"weather_code\":\"wmo code\",\"is_day\":\"\"},\"current\":{\"time\":\"2026-12-26T10:30\",\"interval\":900,\"temperature_2m\":-4.6,\"weather_code\":3,\"is_day\":0},"

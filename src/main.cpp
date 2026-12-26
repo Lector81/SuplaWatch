@@ -14,6 +14,7 @@
 #include "touch.h"
 #include "webui.h"
 #include "audio.h"
+#include "alarms.h"
 #include "tts.h"
 #include "storage.h"
 #include "history.h"
@@ -245,7 +246,7 @@ static void warnTick() {
   bool more = n > active;                                  // doszedl kolejny kanal: nie czekaj do nastepnej minuty
   if (more) logf("ostrzezenie: za dlugo otwarte, kanalow: %d", n);
   active = n;
-  if (!n || quietNow()) return;
+  if (!n || quietNow() || alarms.ringing() >= 0) return;   // budzik ma pierwszenstwo, ostrzezenie pokaze sie po nim
   if (more) uiWake();
   if ((!more && soundAt && now - soundAt < 60) || !audioIdle()) { if (more) soundAt = 0; return; }
   soundAt = now | 1;
@@ -404,6 +405,7 @@ void setup() {
   Serial.begin(115200);
   logInit();
   configLoad();
+  alarmsLoad();
   pinMode(BOOT_BTN, INPUT_PULLUP);
   audioPreInit();  // przed ekranem: karta SD i wyswietlacz dziela magistrale SPI
   uiBegin();
@@ -425,6 +427,7 @@ void loop() {
   leavePortalIfConnected();
   bootButton();
   notifyChanges();
+  alarmsTick();
   warnTick();
   prepareSpeech();
   historyTick();

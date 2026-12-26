@@ -11,8 +11,8 @@ bool audioHistory(uint32_t channelId, int days);   // pobranie historii temperat
 bool audioUpdate(bool install);              // sprawdzenie lub pobranie nowej wersji programu
 bool audioIdle();                       // kolejka pusta i nic nie gra
 void audioBeep(int hz);                 // krotki sygnal potwierdzenia (kolejkowany)
-void audioWarn(int signal);             // sygnal ostrzezenia o otwarciu (signals.h, kolejkowany)
-void audioWarnSay(const char *text);    // zdanie po sygnale ostrzezenia
+void audioWarn(int signal, int volume = 0);   // sygnal ostrzezenia (signals.h, kolejkowany); volume > 0 = budzik: wlasna glosnosc, dziala takze przy wylaczonych dzwiekach
+void audioWarnSay(const char *text, int volume = 0);    // zdanie po sygnale ostrzezenia
 bool audioWeather();                    // pobierz pogode w tle (weather.h)
 void audioWarnStop();                   // ucisza sygnal i kasuje czekajace ostrzezenia
 void audioRemount();                    // ponowne zamontowanie karty SD (wynik w dzienniku)

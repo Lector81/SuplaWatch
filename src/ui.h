@@ -49,6 +49,8 @@ void uiConfigChanged();                    // po zmianie ustawien bez restartu
 void uiUpdate(int percent);                // ekran aktualizacji, rysuje od razu; -1 = powrot do zwyklego ekranu
 void uiShowUpdate(bool on);                // strona aktualizacji (klawisz BOOT)
 bool uiUpdateOpen();
+int uiRingKey();                           // klawisz na dzwoniacym budziku: 0 = nic, 1 = drzemka, 2 = wylacz
+int uiAlarmTapped();                       // dotknieta pozycja na liscie budzikow albo -1
 bool uiWarnTouched();                      // nacisnieto klawisz "Wycisz" (raz po kazdym nacisnieciu)
 void uiWake();                             // rozjasnij ekran
 struct UiAction { int used; ChanOp op; int param; };

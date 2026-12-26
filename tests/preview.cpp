@@ -63,6 +63,8 @@ String updaterMessage() { return "Na serwerze nie ma pliku aktualizacji."; }
 int updaterPercent() { return upct; }
 void updaterCheck() { uchk++; }
 void updaterInstall() { uins++; }
+#include "alarms.h"
+AlarmBook alarms;
 static UiAction lastAct;
 static void save(const char *f) {
   FILE *p = fopen(f, "wb");
@@ -78,7 +80,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.7.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.8.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -238,6 +240,28 @@ int main() {
     uiShowUpdate(true); run(20); uiShowUpdate(false); run(500); say("szybkie dwa razy BOOT", !uiUpdateOpen());
     run(500); open(9); tx = 200; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; uiShowUpdate(true); run(200); say("aktualizacja nie gubi ustawianej temperatury", lastAct.op == OP_TEMP && lastAct.used == 9); uiShowUpdate(false); run(600);
     m.showStatus = true; run(200); uiShowUpdate(true); run(30); save("p_stan.ppm"); run(300); uiShowUpdate(false); run(600); save("p_stan2.ppm"); m.showStatus = false; run(600);
+  }
+  {  // budziki, przypomnienia i lista z dolu
+    m.clock = "7:00"; m.clock = "07:00"; run(6000); static uint16_t before[284][240];
+    auto keep = [&] { memcpy(before, screen, sizeof(screen)); }; auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto up = [&](int from) { tx = 120; for (int y = from; y > 150; y -= 12) run(10, true, y); run(300); };
+    auto add = [&](bool rem, int min, int days, bool on, const char *t) { Alarm a = {}; a.on = on; a.reminder = rem; a.minute = min; a.days = days; a.date = 20261228; strcpy(a.text, t); alarms.a[alarms.n++] = a; alarms.rev++; };
+    up(278); run(1500); keep(); up(278); run(1500); say("bez budzikow z dolu nic", same());
+    add(false, 420, 31, true, "Praca"); add(true, 870, 0, true, "Wyłącz piekarnik"); add(false, 540, 96, false, ""); add(true, 1200, 5, true, "Wynieś śmieci i sprawdź bramę"); add(false, 1310, 127, true, "Leki");
+    run(1500); keep(); save("b_uchwyt.ppm"); up(278); save("b_lista.ppm"); say("gest z dolu wysuwa liste", !same());
+    uiAlarmTapped(); tap(120, 60); say("dotkniecie pozycji przelacza ja", uiAlarmTapped() == 0); tap(120, 125); say("druga pozycja", uiAlarmTapped() == 1);
+    tx = 120; for (int y = 200; y > 60; y -= 10) run(10, true, y); run(600); save("b_lista2.ppm"); say("przewijanie nie przelacza", uiAlarmTapped() == -1); tap(120, 190); say("ostatnia pozycja po przewinieciu", uiAlarmTapped() == 4);
+    tap(120, 250); run(300); say("Zamknij", same()); up(278); say("znowu lista", !same()); tx = 120; for (int y = 12; y < 90; y += 10) run(10, true, y); run(400); say("przeciagniecie w dol zamyka", same());
+    up(278); run(31000); say("lista zamyka sie po 30 s", same()); for (int y = 60; y < 240; y += 7) run(10, true, y); run(1500); up(230); int sc = !same(); for (int k = 0; k < 4; k++) { for (int y = 60; y < 240; y += 7) run(10, true, y); run(300, true, 240); run(50); } run(1500); say("zwykle przewijanie kanalow dziala", sc);
+    keep(); alarms.a[0].due = true; alarms.rev++; run(300); save("b_budzik.ppm"); tap(120, 100); say("poza klawiszem nic", uiRingKey() == 0 && !same()); tap(60, 250); say("drzemka", uiRingKey() == 1 && uiRingKey() == 0); tap(180, 250); say("wylacz", uiRingKey() == 2);
+    alarms.a[0].due = false; alarms.rev++; run(500); say("budzik zjezdza", same());
+    alarms.a[1].due = true; alarms.rev++; run(300); save("b_przyp.ppm"); m.warn[0] = {"Furtka", "od 10 min", (uint8_t)0}; m.warnCount = 1; run(500); tap(180, 250); say("budzik ma pierwszenstwo przed ostrzezeniem", uiRingKey() == 2 && !uiWarnTouched());
+    alarms.a[1].due = false; alarms.rev++; run(500); save("b_potem.ppm"); tap(100, 250); say("potem ostrzezenie", uiWarnTouched() && uiRingKey() == 0); m.warnCount = 0; run(500); say("i lista", same());
+    alarms.a[3].due = true; alarms.rev++; run(300); save("b_przyp2.ppm"); m.showStatus = true; run(500); tap(180, 250); say("dziala takze bez polaczenia", uiRingKey() == 2); alarms.a[3].due = false; alarms.rev++; run(500); save("b_stan.ppm"); m.showStatus = false; run(600); say("po polaczeniu lista", same());
+    m.showStatus = true; run(300); alarms.a[0].due = true; alarms.rev++; run(300); m.showStatus = false; run(300); tap(180, 250); alarms.a[0].due = false; alarms.rev++; run(500); say("polaczenie wrocilo w trakcie budzika", same() && uiRingKey() == 2);
+    cfg.saverSec = 10; uiConfigChanged(); run(12000); alarms.a[0].due = true; alarms.rev++; run(900); tap(60, 250); say("budzik na wygaszaczu", uiRingKey() == 1); alarms.a[0].due = false; alarms.rev++; run(600); cfg.saverSec = 0;
+    up(278); alarms.a[0].due = true; alarms.rev++; run(400); save("b_z_listy.ppm"); alarms.a[0].due = false; alarms.rev++; run(500); say("budzik zastepuje otwarta liste", same());
+    uiShowUpdate(true); run(300); alarms.a[0].due = true; alarms.rev++; run(300); uiShowUpdate(false); run(900); tap(180, 250); say("po stronie aktualizacji budzik czeka", uiRingKey() == 2); alarms.a[0].due = false; alarms.n = 0; alarms.rev++; run(900);
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");

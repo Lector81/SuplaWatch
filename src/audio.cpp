@@ -31,7 +31,7 @@ static SemaphoreHandle_t statMux = nullptr;
 static String lastPlayed = "-";
 static String lastError = "";
 
-struct Req { char kind; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
+struct Req { char kind; uint8_t vol; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
 
 static bool mountSd();
 
@@ -139,6 +139,7 @@ static bool initHardware() {
   return true;
 }
 
+static uint8_t reqVol = 0;                   // glosnosc biezacego dzwieku, 0 = z ustawien
 static bool ensureOutput(int rate) {
   if (!initHardware()) return false;
   if (rate < 8000 || rate > 48000) {
@@ -148,7 +149,7 @@ static bool ensureOutput(int rate) {
   rsStep = (uint32_t)(((uint64_t)rate << 16) / HW_RATE);
   rsAcc = 0;
   rsPrev = 0;
-  es8311_voice_volume_set(es, cfg.volume, nullptr);
+  es8311_voice_volume_set(es, reqVol ? reqVol : cfg.volume, nullptr);
   return true;
 }
 
@@ -320,6 +321,7 @@ static void audioTask(void *) {
   for (;;) {
     if (xQueueReceive(q, &r, portMAX_DELAY) == pdTRUE) {
       if (otaActive()) continue;      // w trakcie aktualizacji nic nie pobieramy i nie odtwarzamy
+      reqVol = r.vol;
       if (r.kind == 'S' || (r.kind == 'W' && warnValid(r))) playSpeech(r);
       else if (r.kind == 'W') continue;
       else if (r.kind == 'A') { if (warnValid(r)) playWarn(r); }
@@ -377,16 +379,17 @@ static void speech(char kind, const char *text) {
   if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam: %s", text);
 }
 void audioSay(const char *text) { speech('S', text); }
-static void warnReq(char kind, const char *text) {
-  if (!q || !cfg.soundOn) return;
+static void warnReq(char kind, const char *text, int volume) {
+  if (!q || (!cfg.soundOn && !volume)) return;
   Req r = {};
+  r.vol = (uint8_t)volume;
   r.kind = kind;
   snprintf(r.name, sizeof(r.name), "%lu", (unsigned long)warnSeq);
   snprintf(r.text, sizeof(r.text), "%s", text);
   xQueueSend(q, &r, 0);
 }
-void audioWarn(int signal) { warnReq('A', String(signal).c_str()); }
-void audioWarnSay(const char *text) { warnReq('W', text); }
+void audioWarn(int signal, int volume) { warnReq('A', String(signal).c_str(), volume); }
+void audioWarnSay(const char *text, int volume) { warnReq('W', text, volume); }
 void audioWarnStop() { warnSeq = warnSeq + 1; }
 void audioPrepare(const char *text) { speech('P', text); }
 bool audioHistory(uint32_t id, int days) {

@@ -1,5 +1,11 @@
 # Co się zmieniło
 
+## 1.8.0
+- Nowość: **budzik i przypomnienia**, razem do 10 pozycji. Dodajesz je na nowej stronie „Budzik”: godzina, dni tygodnia albo jedna data i treść.
+- Budzik wysuwa się z dołu z klawiszami **Drzemka** i **Wyłącz**, przypomnienie z klawiszami **Za 10 min** i **OK**. Z włączoną syntezą mowy panel odczytuje treść.
+- Przesunięcie palca od dolnej krawędzi w górę pokazuje listę budzików i przypomnień z przełącznikami. Gdy nic nie jest ustawione, z dołu nic się nie wysuwa.
+- Osobny sygnał budzika i przypomnienia, własna głośność i długość drzemki. Działają także przy wyłączonych dźwiękach, w ciszy nocnej i bez połączenia z SUPLA.
+
 ## 1.7.0
 - Strona aktualizacji wysuwa się z prawej: po naciśnięciu BOOT albo gdy przesuniesz palcem po liście w lewo. Chowa się gestem w prawo.
 - Ostrzeżenie o otwarciu wysuwa się z dołu i ma klawisz **Wycisz**. Zjeżdża w dół po jego naciśnięciu albo po zamknięciu. Dotknięcie poza klawiszem nic nie robi.

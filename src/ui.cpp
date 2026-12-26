@@ -3,6 +3,7 @@
 #include "icons.h"
 #include "wxicons.h"
 #include "history.h"
+#include "alarms.h"
 #include "updater.h"
 #include "version.h"
 #include <time.h>
@@ -183,6 +184,7 @@ static const uint32_t TOAST_MS = 5000;
 #define C_HOLD 0x2B53
 #define C_TOAST 0x31C9
 
+static void homeBar();
 static UiModel cur;
 static int curtain = 0, curtainTo = 0;   // ile wierszy od gory zakrywa ekran stanu: 0 = schowany, H = caly
 // Wygaszacz wysuwany z lewej
@@ -262,6 +264,7 @@ static void drawList() {
     int y = list.top + i * list.pitch - sc;
     if (y + CARD_H > sTop && y < sBot) drawCard(i, y);
   }
+  if (alarms.n) homeBar();      // z dolu mozna wysunac liste budzikow
   if (list.maxScroll() > 0) {   // wskaznik polozenia na liscie
     int total = list.maxScroll() + list.height, bh = (list.height - 24) * list.height / total;
     fillRect(235, list.top + 4 + (list.height - 24 - bh) * sc / list.maxScroll(), 3, bh, C_GREY);
@@ -759,13 +762,31 @@ static void drawUpdPage() {
   homeBar();
 }
 
-// ---------------- Powiadomienia wysuwane z dolu: ostrzezenie o otwarciu ----------------
-static bool warnOn = false, warnTouched = false, warnArmed = false, warnBtn = false;
+// ---------------- Wysuwane z dolu: ostrzezenie o otwarciu, dzwoniacy budzik lub przypomnienie, lista budzikow ----------------
+enum Sheet : uint8_t { SH_WARN, SH_RING, SH_LIST };
+static Sheet sheet = SH_WARN;            // co jest na wysuwanym ekranie
+static bool listOpen = false;            // lista budzikow wysunieta gestem
+static uint32_t listAt = 0, sheetRev = 0;
+static Alarm ringRow;                    // tresc zostaje na czas zjezdzania
+static int ringKey = 0, alarmTap = -1;
+static TouchList alist;
+int uiRingKey() { int k = ringKey; ringKey = 0; return k; }
+int uiAlarmTapped() { int k = alarmTap; alarmTap = -1; return k; }
+
+static bool warnOn = false, warnTouched = false, warnArmed = false;
+static int warnBtn = -1;                 // wcisniety klawisz
 static int warnY = 0;                    // ile wierszy od dolu zakrywa: 0 = schowane, H = cale
 static UiModel::Warn warnRow[3];         // tresc zostaje na czas zjezdzania w dol
 static int warnRows = 0;
 static const int WB_Y = 224, WB_H = 52;  // klawisz
 bool uiWarnTouched() { bool t = warnTouched; warnTouched = false; return t; }
+
+static int sheetKeys() { return sheet == SH_RING ? 2 : 1; }
+static void sheetButton(int i, int n, const char *label) {
+  int w = n == 1 ? 216 : 106, x = 12 + i * 110;
+  roundRect(x, WB_Y, w, WB_H, 10, warnBtn == i ? C_HOLD : C_TOAST);
+  text(x + (w - widthOf(kFontM, label)) / 2, WB_Y + 32, kFontM, C_WHITE, label);
+}
 
 static void drawWarn() {
   int n = warnRows > 3 ? 3 : warnRows;
@@ -786,9 +807,62 @@ static void drawWarn() {
       text(72, y + 45, kFontM, C_ORANGE, warnRow[i].since.c_str(), 152);
     }
   }
-  roundRect(12, WB_Y, 216, WB_H, 10, warnBtn ? C_HOLD : C_TOAST);
-  textC(WB_Y + 32, kFontM, C_WHITE, "Wycisz");
+  sheetButton(0, 1, "Wycisz");
 }
+
+static void digit7(int x, int y, int d);
+static void drawDigits(int y, bool colon);
+static void drawRing() {
+  const Alarm &a = ringRow;
+  fillRect(0, 0, W, 36, a.reminder ? C_CYAN : C_GREEN);
+  textC(24, kFontM, C_BLACK, a.reminder ? "Przypomnienie" : "Budzik");
+  String l[4];
+  if (a.reminder) {
+    int n = wrapLines(a.text, 212, kFontL, l, 4);
+    const GFXfont &f = widthOf(kFontL, a.text) > 212 * 4 ? kFontM : kFontL;
+    if (&f == &kFontM) n = wrapLines(a.text, 212, kFontM, l, 4);
+    for (int i = 0; i < n; i++) textC(124 + (2 * i - n + 1) * 15 , f, C_WHITE, l[i].c_str());
+    char t[32];
+    snprintf(t, sizeof(t), "ustawione na %d:%02d", a.minute / 60, a.minute % 60);
+    textC(212, kFontS, C_GREY, t);
+  } else {
+    drawDigits(56, true);
+    int n = wrapLines(a.text, 216, kFontM, l, 2);
+    for (int i = 0; i < n; i++) textC(n > 1 ? 172 + i * 20 : 184, kFontM, C_WHITE, l[i].c_str());
+  }
+  char z[24];
+  snprintf(z, sizeof(z), a.reminder ? "Za %d min" : "Drzemka", cfg.alSnooze);
+  sheetButton(0, 2, z);
+  sheetButton(1, 2, a.reminder ? "OK" : "Wyłącz");
+}
+
+static const int AL_Y = 40, AL_H = 178, AL_ROW = 54;
+static void drawAlarms() {
+  for (int i = 0; i < alarms.n; i++) {
+    int y = AL_Y + i * (AL_ROW + 6) - alist.scroll();
+    if (y + oy + AL_ROW <= sTop || y + oy >= sBot) continue;
+    const Alarm &a = alarms.a[i];
+    roundRect(8, y, 224, AL_ROW, 10, alist.pressed() == i ? C_TOAST : C_CARD);
+    char t[8], d[40];
+    snprintf(t, sizeof(t), "%d:%02d", a.minute / 60, a.minute % 60);
+    text(16, y + 26, kFontL, a.on ? C_WHITE : C_GREY, t);
+    alarmDays(a, d, sizeof(d));
+    int dx = 16 + widthOf(kFontL, t) + 8;
+    text(dx, y + 25, kFontS, a.on ? C_CYAN : C_GREY, d, 182 - dx);
+    text(16, y + 45, kFontM, C_GREY, a.text[0] ? a.text : a.reminder ? "przypomnienie" : "budzik", 164);
+    roundRect(186, y + 16, 40, 22, 11, a.on ? C_GREEN : 0x4A69);                 // przelacznik
+    roundRect(a.on ? 206 : 188, y + 18, 18, 18, 9, C_WHITE);
+  }
+  if (alist.maxScroll() > 0) {
+    int total = alist.maxScroll() + AL_H, bh = AL_H * AL_H / total;
+    fillRect(235, AL_Y + (AL_H - bh) * alist.scroll() / alist.maxScroll(), 3, bh, C_GREY);
+  }
+  fillRect(0, 0, W, AL_Y - 4, C_BLACK);
+  textC(24, kFontM, C_WHITE, "Budziki i przypomnienia");
+  fillRect(0, AL_Y + AL_H, W, H - AL_Y - AL_H, C_BLACK);
+  sheetButton(0, 1, "Zamknij");
+}
+static void drawSheet() { if (sheet == SH_RING) drawRing(); else if (sheet == SH_LIST) drawAlarms(); else drawWarn(); }
 
 // Przejmuje tresc z danych ekranu; false = nic sie nie zmienilo
 static bool takeWarn(const UiModel &m) {
@@ -825,8 +899,8 @@ static void drawBody() {
 }
 // To, co jest pod spodem wysuwanego ekranu, dla jednego paska (nie przekracza granicy HEAD_H)
 static void drawBase() {
-  if (cur.showStatus) drawStatus();
-  else if (warnOn && warnY == H) drawWarn();
+  if (warnOn && warnY == H) drawSheet();
+  else if (cur.showStatus) drawStatus();
   else if (curtain) { drawStatus(); homeBar(); }
   else if (saver) drawSaver();
   else if (sTop < HEAD_H) drawHead();
@@ -885,17 +959,17 @@ static void digit7(int x, int y, int d) {
   }
 }
 static int clockY() { return cur.wxOn ? CK_Y1 : CK_Y2; }
-static void drawClock() {
+static void drawDigits(int y, bool steady) {
   static const int X[] = {13, 65, 0, 129, 181};
-  const int y = clockY();
   for (int i = 0; i < 5; i++) {
     if (i == 2) continue;
     char c = cur.clock.length() == 5 ? cur.clock[i] : '-';
     digit7(X[i], y, c >= '0' && c <= '9' ? c - '0' : 10);
   }
-  if (cur.clock.length() != 5 || millis() / 1000 % 2 == 0)
+  if (steady || cur.clock.length() != 5 || millis() / 1000 % 2 == 0)
     for (int k = 0; k < 2; k++) roundRect(115, y + 24 + k * 28, 10, 10, 3, C_GREEN);
 }
+static void drawClock() { drawDigits(clockY(), false); }
 static void drawSaver() {
   textC(clockY() - 18, widthOf(kFontM, cur.date.c_str()) > W - 24 ? kFontS : kFontM, C_WHITE, cur.date.c_str());
   drawClock();
@@ -980,18 +1054,28 @@ void uiRender(const UiModel &m) {
     if (updX == W && updOpen && (hint || updRev != updaterRev())) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
     return;
   }
-  if (m.warnCount > 0 && !m.showStatus && (saver || saverTo)) saverActivity();      // najpierw wygaszacz zjezdza w lewo
-  else if (m.warnCount > 0 && !m.showStatus) {
+  int ring = alarms.ringing();
+  if (!alarms.n) listOpen = false;
+  Sheet want = ring >= 0 ? SH_RING : m.warnCount > 0 && !m.showStatus ? SH_WARN : SH_LIST;
+  bool show = want != SH_LIST || (listOpen && !m.showStatus);
+  if (show && want != SH_LIST) listOpen = false;
+  if (show && !m.showStatus && (saver || saverTo)) saverActivity();      // najpierw wygaszacz zjezdza w lewo
+  else if (show) {
     activeAt = millis();
-    bool diff = takeWarn(m);
+    bool diff = want != sheet || sheetRev != alarms.rev || (want == SH_RING && m.clock != cur.clock);
+    if (want == SH_WARN) diff = takeWarn(m) || want != sheet;
+    if (want == SH_RING) ringRow = alarms.a[ring];
+    sheetRev = alarms.rev;
     cur = m;
     first = false;
-    if (!warnOn) { warnOn = true; warnArmed = warnTouched = warnBtn = false; }
-    else if (diff && warnY == H) paint(0, H, drawWarn);
+    if (!warnOn || want != sheet) { warnArmed = warnTouched = false; warnBtn = -1; ringKey = 0; }
+    sheet = want;
+    if (!warnOn) warnOn = true;
+    else if (diff && warnY == H) paint(0, H, drawSheet);
     return;
   }
-  if (m.showStatus && (warnOn || warnY)) { warnOn = false; warnY = 0; first = true; }
-  if (warnOn || warnY) {   // koniec ostrzezenia: zjezdza w dol
+  if (m.showStatus && sheet != SH_RING && (warnOn || warnY)) { warnOn = listOpen = false; warnY = 0; first = true; }
+  if (warnOn || warnY) {   // koniec: zjezdza w dol
     warnOn = false;
     cur = m;
     return;
@@ -1001,6 +1085,7 @@ void uiRender(const UiModel &m) {
   bool status = mode || m.linkColor != cur.linkColor || m.title != cur.title || m.hint != cur.hint || !sameRows(m, cur);
   if (seenRev != suplaStatus.rev && statesChanged()) saverActivity();
   if (!sameSaver(m, cur)) saverDirty = true;
+  if (sheetRev != alarms.rev) { sheetRev = alarms.rev; dirtyList = true; }      // uchwyt listy budzikow na dole
   bool body = mode || m.linkColor != cur.linkColor || m.empty != cur.empty || seenRev != suplaStatus.rev;
   cur = m;
   first = false;
@@ -1044,7 +1129,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     if (updX == W) {                     // zaslonila wszystko: reszta wraca do listy
       bool send = tempPending(out);
       updRev = updaterRev();
-      warnOn = false;
+      warnOn = listOpen = false;
       warnY = curtain = curtainTo = saver = saverTo = 0;
       if (view != V_LIST) openView(V_LIST, 0);
       return send;
@@ -1089,7 +1174,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if (warnY > H) warnY = H;
       if (warnY < 0) warnY = 0;
       if (H - warnY < top) top = H - warnY;
-      paintOver(top, 0, H - warnY, drawWarn);
+      paintOver(top, 0, H - warnY, drawSheet);
       if (warnY == 0) { dirtyHead = dirtyList = true; saverHold = true; }
       if (warnY == H) {
         bool send = tempPending(out);
@@ -1099,16 +1184,34 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       }
       return false;
     }
-    bool in = down && y >= WB_Y - 6 && x >= 6 && x < 234, b0 = warnBtn;
+    // Klawisze: dziala puszczenie palca na tym samym klawiszu; zjechanie z niego = rezygnacja
     static bool was = false;
-    if (!down) {
-      if (warnBtn) warnTouched = true;   // glowna petla wycisza, a potem znika tresc
-      warnBtn = false;
-      warnArmed = true;                  // palec, ktory byl na ekranie wczesniej, sie nie liczy
-    } else if (warnArmed && !was) warnBtn = in;
-    else if (!in) warnBtn = false;       // zjechanie palcem z klawisza = rezygnacja
+    static int sy = 0;
+    int b0 = warnBtn, key = down && y >= WB_Y - 6 && x >= 6 && x < 234 ? (sheetKeys() == 2 && x >= 120 ? 1 : 0) : -1;
+    bool edge = down && !was && warnArmed;
     was = down;
-    if (b0 != warnBtn) paint(WB_Y, WB_H, drawWarn);
+    if (!down) {
+      if (warnBtn >= 0) {
+        if (sheet == SH_WARN) warnTouched = true;        // glowna petla wycisza, a potem znika tresc
+        else if (sheet == SH_RING) ringKey = warnBtn + 1;
+        else listOpen = warnOn = false;
+      }
+      warnBtn = -1;
+      warnArmed = true;                  // palec, ktory byl na ekranie wczesniej, sie nie liczy
+    } else if (edge) { warnBtn = key; sy = y; }
+    else if (key != warnBtn) warnBtn = -1;
+    if (sheet == SH_LIST && warnOn) {
+      if (edge || down) listAt = now;
+      alist.top = AL_Y; alist.height = AL_H; alist.pitch = AL_ROW + 6; alist.gap = 6;
+      if (alist.count != alarms.n) { alist.count = alarms.n; alist.layoutChanged(); }
+      int sc = alist.scroll(), pr = alist.pressed();
+      alist.update(down && warnArmed && key < 0 && sy < WB_Y - 6, y, now);
+      if (alist.tapped >= 0) alarmTap = alist.tapped;
+      if (down && warnArmed && sy < AL_Y && y - sy >= 40) { listOpen = warnOn = false; }         // przeciagniecie naglowka w dol
+      if ((int32_t)(now - listAt) > 30000) { listOpen = warnOn = false; }
+      if (sc != alist.scroll() || pr != alist.pressed()) paint(AL_Y, AL_H, drawSheet);
+    }
+    if (b0 != warnBtn) paint(WB_Y, WB_H, drawSheet);
     return false;
   }
   if (first || cur.showStatus) {
@@ -1153,6 +1256,26 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if (saver || saverTo) return false;
     }
     if (saverHold) { if (down) pass = false; else saverHold = false; }
+  }
+  // --- lista budzikow i przypomnien: gest od dolnej krawedzi w gore, tylko gdy cos jest ustawione
+  {
+    static bool was = false, bottom = false;
+    static int sy = 0;
+    if (pass && !was) { sy = y; bottom = y >= 258 && alarms.n > 0 && view == V_LIST && !curtain && !curtainTo; }
+    was = pass;
+    if (!pass) bottom = false;
+    if (bottom) {
+      if (sy - y >= 50) {
+        listOpen = warnOn = true;
+        sheet = SH_LIST;
+        warnArmed = bottom = was = false;
+        warnBtn = -1;
+        listAt = now;
+        sheetRev = alarms.rev;
+        alist.cancel();
+      }
+      pass = false;
+    }
   }
   // --- ekran stanu zsuwany gestem od gory
   {

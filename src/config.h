@@ -41,6 +41,10 @@ struct Config {
   uint8_t brightness = 100; // podswietlenie 10-100 %
   uint16_t dimSec = 60;     // po tylu sekundach bez dotyku ekran przygasa (0 = nigdy)
   uint8_t dimLevel = 8;     // podswietlenie po przygaszeniu 0-100 %
+  // Budzik i przypomnienia (same pozycje: alarms.h)
+  uint8_t alSnooze = 10;    // drzemka w minutach, 1-60
+  uint8_t alVol = 80;       // glosnosc 10-100
+  uint8_t alSound = 1, rmSound = 0;   // sygnal budzika i przypomnienia (signals.h)
   uint16_t saverSec = 0;    // po tylu sekundach bez dotyku wysuwa sie wygaszacz z zegarem (0 = tylko gestem)
   String wxCity;            // miejscowosc do pogody (puste = bez pogody) i jej polozenie w setnych stopnia
   int16_t wxLat = 0, wxLon = 0;

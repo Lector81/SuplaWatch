@@ -58,6 +58,10 @@ void configLoad() {
   cfg.brightness = constrain(prefs.getUChar("bright", 100), 10, 100);
   cfg.dimSec = prefs.getUShort("dims", 60);
   cfg.dimLevel = min((int)prefs.getUChar("diml", 8), 100);
+  cfg.alSnooze = constrain((int)prefs.getUChar("alsn", 10), 1, 60);
+  cfg.alVol = constrain((int)prefs.getUChar("alvo", 80), 10, 100);
+  cfg.alSound = min((int)prefs.getUChar("also", 1), 2);
+  cfg.rmSound = min((int)prefs.getUChar("rmso", 0), 2);
   cfg.saverSec = prefs.getUShort("savs", 0);
   cfg.wxCity = prefs.getString("wxc", "");
   cfg.wxLat = (int16_t)prefs.getInt("wxla", 0);
@@ -151,6 +155,10 @@ void configSave() {
   prefs.putUChar("bright", cfg.brightness);
   prefs.putUShort("dims", cfg.dimSec);
   prefs.putUChar("diml", cfg.dimLevel);
+  prefs.putUChar("alsn", cfg.alSnooze);
+  prefs.putUChar("alvo", cfg.alVol);
+  prefs.putUChar("also", cfg.alSound);
+  prefs.putUChar("rmso", cfg.rmSound);
   prefs.putUShort("savs", cfg.saverSec);
   prefs.putString("wxc", cfg.wxCity);
   prefs.putInt("wxla", cfg.wxLat);

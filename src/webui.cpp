@@ -4,6 +4,7 @@
 #include "eventlog.h"
 #include "supla_api.h"
 #include "audio.h"
+#include "alarms.h"
 #include "tts.h"
 #include "voice.h"
 #include "weather.h"
@@ -141,7 +142,7 @@ static void pageEnd() {
 }
 
 static void nav(const char *active) {
-  static const char *const items[][2] = {{"/", "Stan"}, {"/kanaly", "Kanały"}, {"/glos", "Głos"}, {"/ekran", "Ekran i dźwięk"}, {"/siec", "Połączenie"}, {"/aktualizacja", "Aktualizacja"}, {"/system", "System"}};
+  static const char *const items[][2] = {{"/", "Stan"}, {"/kanaly", "Kanały"}, {"/glos", "Głos"}, {"/ekran", "Ekran i dźwięk"}, {"/budzik", "Budzik"}, {"/siec", "Połączenie"}, {"/aktualizacja", "Aktualizacja"}, {"/system", "System"}};
   out("<nav>");
   for (auto &i : items) out(String("<a href=") + i[0] + (strcmp(i[0], active) == 0 ? " class=on>" : ">") + i[1] + "</a>");
   out("</nav>");
@@ -813,10 +814,131 @@ static void handleSound() {
   }
   if (server.arg("c")[0] == 'w') {     // proba sygnalu ostrzezenia: w0, w1, w2
     audioWarnStop();
-    audioWarn(constrain(server.arg("c").substring(1).toInt(), 0, 2));
+    audioWarn(constrain(server.arg("c").substring(1).toInt(), 0, 2), constrain(server.arg("v").toInt(), 0, 100));
   } else if (server.arg("c") == "sd") audioRemount();
   else audioBeep(1200);
   redirect("/ekran");
+}
+
+// ---- Budzik i przypomnienia ----
+static void signalSelect(const char *label, const char *name, int val) {
+  static const char *const sn[] = {"gong", "piski", "syrena"};
+  out(String("<label for=") + name + ">" + label + "</label><div style='display:flex;gap:8px'><select id=" + name + " name=" + name + ">");
+  for (int i = 0; i < 3; i++) out("<option value=" + String(i) + (val == i ? " selected>" : ">") + sn[i] + "</option>");
+  out(String("</select><button type=button class='g pl' data-s=") + name + ">Odtwórz</button></div>");
+}
+
+static void handleAlarms() {
+  if (!authOK()) return;
+  if (!cfg.setupDone) { redirect("/"); return; }
+  static const char *const dn[] = {"pn", "wt", "śr", "cz", "pt", "so", "nd"};
+  time_t now;
+  bool clock = alarmsClock(now);
+  int e = server.hasArg("e") ? server.arg("e").toInt() : -1;
+  if (e >= alarms.n) e = -1;
+  Alarm a = {};
+  a.on = true; a.minute = 7 * 60;
+  if (e >= 0) a = alarms.a[e];
+  pageBegin();
+  out("<h1>Budzik i przypomnienia</h1>");
+  nav("/budzik");
+  savedNote();
+  switch (server.arg("x").toInt()) {
+    case 1: out("<div class=e role=alert>Panel nie zna jeszcze godziny. Poczekaj, aż połączy się z internetem.</div>"); break;
+    case 2: out("<div class=e role=alert>Ten termin już minął. Wybierz późniejszy.</div>"); break;
+    case 3: out("<div class=e role=alert>Wpisz treść przypomnienia.</div>"); break;
+    case 4: out("<div class=e role=alert>Lista jest pełna (10 pozycji). Usuń coś, aby dodać nowe.</div>"); break;
+    case 5: out("<div class=e role=alert>Podaj godzinę.</div>"); break;
+  }
+  if (!alarms.n) out("<div class=c><p class=m>Nic nie jest jeszcze ustawione.</p></div>");
+  for (int i = 0; i < alarms.n; i++) {
+    const Alarm &x = alarms.a[i];
+    char d[40], when[48] = "";
+    alarmDays(x, d, sizeof(d));
+    time_t nx = x.snooze ? x.snooze : x.next;
+    if (x.on && nx && clock) {
+      struct tm t;
+      localtime_r(&nx, &t);
+      snprintf(when, sizeof(when), ", %s: %s %d:%02d", x.snooze ? "drzemka do" : "najbliższy raz", dn[(t.tm_wday + 6) % 7], t.tm_hour, t.tm_min);
+    }
+    out("<form class=c method=post action=/budzik><input type=hidden name=i value=" + String(i) + "><b style='font-size:1.3em'>" + hm(x.minute) + "</b> " + esc(x.text) +
+        "<br><span class=st>" + (x.reminder ? "Przypomnienie, " : "Budzik, ") + d + (x.on ? when : ", wyłączone") +
+        "</span><p style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:0'><button class=g name=a value=tog>" + (x.on ? "Wyłącz" : "Włącz") + "</button>"
+        "<button class=g type=button onclick=\"location='/budzik?e=" + String(i) + "#f'\">Zmień</button><button class=g name=a value=del>Usuń</button></p></form>");
+  }
+  out(String("<form class=c id=f method=post action=/budzik><h2>") + (e >= 0 ? "Zmień" : "Dodaj") + "</h2><input type=hidden name=a value=save><input type=hidden name=i value=" + String(e) + "><div class=two><div><label for=rem>Rodzaj</label><select id=rem name=rem><option value=0>Budzik</option><option value=1" +
+      (a.reminder ? " selected" : "") + ">Przypomnienie</option></select></div><div>");
+  field("Godzina", "time", hm(a.minute), "required", "time");
+  out("</div></div><label id=dl>Powtarzaj w dni</label><div role=group aria-labelledby=dl style='display:flex;gap:6px 14px;flex-wrap:wrap'>");
+  for (int i = 0; i < 7; i++) out(String("<label class=k style='margin:4px 0'><input type=checkbox class=dy name=d") + String(i) + " value=1" + (a.days >> i & 1 ? " checked" : "") + "><span>" + dn[i] + "</span></label>");
+  char iso[12] = "";
+  if (e >= 0 && !a.days && a.date) snprintf(iso, sizeof(iso), "%04u-%02u-%02u", (unsigned)(a.date / 10000), (unsigned)(a.date / 100 % 100), (unsigned)(a.date % 100));
+  out("</div><div id=dd>");
+  field("Dzień (puste = najbliższy raz)", "date", iso, "", "date");
+  out("</div>");
+  field("Treść", "text", a.text, "maxlength=60 placeholder='np. Wyłącz piekarnik'");
+  out("<p class=m>Bez zaznaczonych dni zadziała raz. Z włączoną syntezą mowy panel odczyta treść na głos.</p><p style='display:flex;gap:8px;flex-wrap:wrap'><button>Zapisz</button>" +
+      String(e >= 0 ? "<button type=button class=g onclick=\"location='/budzik'\">Anuluj</button>" : "") + "</p></form>");
+  out("<form class=c method=post action=/budzik><h2>Dźwięk i drzemka</h2><input type=hidden name=a value=set><div class=two><div>");
+  signalSelect("Sygnał budzika", "also", cfg.alSound);
+  out("</div><div>");
+  signalSelect("Sygnał przypomnienia", "rmso", cfg.rmSound);
+  out("</div><div>");
+  field("Głośność (10-100)", "alvo", String(cfg.alVol), "min=10 max=100 required", "number");
+  out("</div><div>");
+  field("Drzemka (min)", "alsn", String(cfg.alSnooze), "min=1 max=60 required", "number");
+  out("</div></div><p class=m id=am role=status>Budzik i przypomnienia mają własną głośność i działają także przy wyłączonych dźwiękach i w czasie ciszy nocnej. Budzik dzwoni najwyżej 10 minut, przypomnienie odzywa się 5 razy co minutę.</p><p><button>Zapisz</button></p></form>"
+      "<p class=m>Panel musi znać godzinę, a bierze ją z internetu. Po zaniku prądu budzik zadziała dopiero po połączeniu z siecią.</p>"
+      "<script>(function(){var g=function(i){return document.getElementById(i)},y=document.querySelectorAll('.dy');function u(){g('dd').hidden=[].some.call(y,function(c){return c.checked});g('text').required=g('rem').value==1}"
+      "[].forEach.call(y,function(c){c.onchange=u});g('rem').onchange=u;u();[].forEach.call(document.querySelectorAll('.pl'),function(b){b.onclick=function(){"
+      "fetch('/sound',{method:'POST',redirect:'manual',body:new URLSearchParams({c:'w'+g(b.dataset.s).value,v:g('alvo').value})}).then(function(r){if(r.status>=400)throw 0;g('am').textContent='Panel odtwarza sygnał.'})"
+      ".catch(function(){g('am').textContent='Nie udało się połączyć z panelem.'})}})})()</script>");
+  pageEnd();
+}
+
+static void handleAlarmPost() {
+  if (!authOK()) return;
+  String act = server.arg("a");
+  int i = server.arg("i").toInt();
+  time_t now;
+  bool clock = alarmsClock(now);
+  if (act == "set") {
+    cfg.alSound = constrain(server.arg("also").toInt(), 0, 2);
+    cfg.rmSound = constrain(server.arg("rmso").toInt(), 0, 2);
+    cfg.alVol = constrain(server.arg("alvo").toInt(), 10, 100);
+    cfg.alSnooze = constrain(server.arg("alsn").toInt(), 1, 60);
+    configSave();
+  } else if (act == "del") alarms.remove(i);
+  else if (!clock) { redirect("/budzik?x=1"); return; }
+  else if (act == "tog") alarms.toggle(i, now);
+  else if (act == "save") {
+    Alarm a = {};
+    a.on = true;
+    a.reminder = server.arg("rem") == "1";
+    int m = parseHm(server.arg("time"), -1);
+    if (m < 0) { redirect("/budzik?x=5"); return; }
+    a.minute = m;
+    for (int d = 0; d < 7; d++) if (server.hasArg("d" + String(d))) a.days |= 1 << d;
+    String t = server.arg("text");
+    for (size_t k = 0; k < t.length(); k++) if ((uint8_t)t[k] < 0x20) t.setCharAt(k, ' ');
+    t.trim();
+    size_t len = t.length() < sizeof(a.text) - 1 ? t.length() : sizeof(a.text) - 1;
+    while (len < t.length() && len && ((uint8_t)t[len] & 0xC0) == 0x80) len--;     // nie tnij w srodku litery
+    memcpy(a.text, t.c_str(), len);
+    if (a.reminder && !len) { redirect("/budzik?x=3"); return; }
+    int y, mo, d;
+    if (!a.days) {
+      if (sscanf(server.arg("date").c_str(), "%d-%d-%d", &y, &mo, &d) == 3 && y > 2000 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+        a.date = y * 10000u + mo * 100 + d;
+        if (alarmNext(a.minute, 0, a.date, now) <= now) { redirect("/budzik?x=2"); return; }
+      } else a.date = alarmPickDate(a.minute, now);
+    }
+    if (alarms.set(i < 0 || i >= alarms.n ? -1 : i, a, now) < 0) { redirect("/budzik?x=4"); return; }
+    char s[136];
+    alarmSpeech(a, s, sizeof(s));
+    if (s[0] && ttsReady()) audioPrepare(s);           // zdanie pobrane od razu, zeby bylo gotowe na czas
+  }
+  redirect("/budzik?ok=1");
 }
 
 // ---- Polaczenie ----
@@ -1032,6 +1154,8 @@ void webBegin(bool apMode) {
   server.on("/kanaly", HTTP_GET, handleChannels);
   server.on("/glos", HTTP_GET, handleVoice);
   server.on("/ekran", HTTP_GET, handleScreen);
+  server.on("/budzik", HTTP_GET, handleAlarms);
+  server.on("/budzik", HTTP_POST, handleAlarmPost);
   server.on("/siec", HTTP_GET, handleNet);
   server.on("/system", HTTP_GET, handleSystem);
   server.on("/aktualizacja", HTTP_GET, handleUpdatePage);
