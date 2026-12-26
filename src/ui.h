@@ -53,6 +53,7 @@ bool uiUpdateOpen();
 int uiRingKey();                           // klawisz na dzwoniacym budziku: 0 = nic, 1 = drzemka, 2 = wylacz
 int uiAlarmTapped();                       // dotknieta pozycja na liscie budzikow albo -1
 bool uiWarnTouched();                      // nacisnieto klawisz "Wycisz" (raz po kazdym nacisnieciu)
+void uiSettingsChanged(bool light);        // ustawienia, ktore nie ruszaja listy: ekran i wygaszacz zostaja; light = zmieniono jasnosc, rozjasnij
 void uiWake();                             // rozjasnij ekran
 struct UiAction { int used; ChanOp op; int param; };
 // Obsluga dotyku, przewijania, ekranu rolety i wykresu oraz podswietlenia. true = wykonaj polecenie z out.

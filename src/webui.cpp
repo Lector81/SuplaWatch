@@ -1071,11 +1071,19 @@ static void handleSave() {
   if (!authOK()) return;
   String sec = server.arg("sec");
   const char *back = nullptr;
+  bool list = sec == "ch", light = false;       // list = moze zmienic sie lista na ekranie, light = zmieniono jasnosc
   {
     CfgLock lock;
     if (sec == "ch") { saveChannels(); back = "/kanaly?ok=1"; }
     else if (sec == "voice") { saveVoice(); back = "/glos?ok=1"; }
-    else if (sec == "scr") { saveScreen(); back = "/ekran?ok=1"; }
+    else if (sec == "scr") {
+      bool touch = cfg.touchAct;
+      int bright = cfg.brightness, dim = cfg.dimLevel;
+      saveScreen();
+      list = touch != cfg.touchAct;
+      light = bright != cfg.brightness || dim != cfg.dimLevel;
+      back = "/ekran?ok=1";
+    }
     else if (sec == "net") readConnection();
     else { redirect("/"); return; }
     if (back) cfgGen = cfgGen + 1;
@@ -1088,7 +1096,7 @@ static void handleSave() {
   }
   logf("konfiguracja zapisana (%s), bez restartu", sec.c_str());
   suplaConfigChanged();
-  uiConfigChanged();
+  if (list) uiConfigChanged(); else uiSettingsChanged(light);
   redirect(back);
 }
 

@@ -80,7 +80,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.9.4 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.9.5 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -218,7 +218,9 @@ int main() {
     for (tx = 200; tx > 120; tx -= 10) run(10, true, 100); run(300); m.wxOn = false; m.date = "sobota, 26 grudnia"; uiRender(m); run(100); say("gest w lewo chowa", same());
     { m.wxOn = m.wxSensor = m.wxOk = true; m.city = "Temperatura na zewnątrz"; const int ts[] = {55, -125, 1005, -4}; right(130); run(300);
       for (int i = 0; i < 4; i++) { m.wx.temp10 = ts[i]; uiRender(m); run(20); save((std::string("z_czujnik") + char('0' + i) + ".ppm").c_str()); }
-      static uint16_t a[284][240]; memcpy(a, screen, sizeof(a)); m.wxOk = false; uiRender(m); run(20); save("z_czujnik4.ppm"); say("utrata odczytu zmienia wygaszacz", memcmp(a, screen, sizeof(a)) != 0);
+      static uint16_t a[284][240]; memcpy(a, screen, sizeof(a));
+      suplaStatus.rev = suplaStatus.rev + 1; uiSettingsChanged(false); uiRender(m); run(500); int df = 0; for (int y = 130; y < 284; y++) for (int x = 0; x < 240; x++) df += a[y][x] != screen[y][x];
+      say("zapis ustawien nie chowa wygaszacza", df == 0); memcpy(a, screen, sizeof(a)); m.wxOk = false; uiRender(m); run(20); save("z_czujnik4.ppm"); say("utrata odczytu zmienia wygaszacz", memcmp(a, screen, sizeof(a)) != 0);
       for (tx = 200; tx > 120; tx -= 10) run(10, true, 100); run(300); m.wxOn = m.wxSensor = false; uiRender(m); run(100); say("wygaszacz z czujnikiem chowa sie jak zwykle", same()); }
     cfg.saverSec = 30; uiConfigChanged(); uiRender(m); run(29000); say("przed czasem lista", same()); run(1500); say("po czasie zegar", !same());
     suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); say("sama aktualizacja pomiarow nie chowa", !same());

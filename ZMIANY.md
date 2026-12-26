@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.9.5
+- Zapis na stronach „Ekran i dźwięk” i „Głos” nie wybudza już ekranu i nie chowa wygaszacza. Nowa temperatura pojawia się na nim od razu.
+- Ekran rozjaśnia się tylko po zmianie jasności, a do listy wraca po zapisie kanałów albo zmianie sterowania dotykiem.
+
 ## 1.9.4
 - Nowość: temperatura na wygaszaczu może pochodzić z **Twojego termometru w SUPLA** zamiast z internetu. Wygaszacz pokazuje wtedy samą temperaturę dużymi cyframi i nazwę czujnika, bez ikony i opisu pogody. Wybierasz to na stronie „Ekran i dźwięk”.
 

@@ -674,6 +674,11 @@ void uiConfigChanged() {
   saverActivity();
 }
 
+void uiSettingsChanged(bool light) {
+  dimmer.timeoutMs = (uint32_t)cfg.dimSec * 1000UL;
+  if (light) dimmer.wake(millis());
+}
+
 void uiWake() { dimmer.wake(millis()); }
 
 void uiToast(const String &msg) {
