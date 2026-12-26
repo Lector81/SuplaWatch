@@ -4,6 +4,8 @@
 #include "eventlog.h"
 #include "tts.h"
 #include "ui.h"
+#include "voice.h"
+#include "voice_alarm.h"
 #include <Preferences.h>
 
 AlarmBook alarms;
@@ -35,12 +37,63 @@ void alarmSpeech(const Alarm &a, char *out, int n) {
   else snprintf(out, n, "%s%s", a.text, a.text[0] ? "." : "");
 }
 
+// Budzik lub przypomnienie podane glosem: zapisuje i powtarza, co zrozumial
+static void applyVoice(const VoiceAlarm &v, time_t now) {
+  const Alarm &a = v.a;
+  char when[140], say[136];
+  String show;
+  say[0] = 0;
+  if (v.cmd == VA_SET) {
+    int same = -1;
+    for (int i = 0; i < alarms.n; i++) {
+      const Alarm &x = alarms.a[i];
+      if (x.reminder == a.reminder && x.minute == a.minute && x.days == a.days && (a.days || x.date == a.date) && !strcmp(x.text, a.text)) same = i;
+    }
+    alarmWhen(a, now, when, sizeof(when));
+    if (alarms.set(same, a, now) < 0) show = "Lista budzików jest pełna";
+    else {
+      show = String(a.reminder ? "Przypomnę " : "Budzik ") + when;
+      if (a.reminder) {
+        int n = snprintf(say, sizeof(say), "Przypomnę %s: %s.", when, a.text);
+        if (n >= (int)sizeof(say)) snprintf(say, sizeof(say), "Przypomnienie ustawione.");
+      } else snprintf(say, sizeof(say), "Budzik ustawiony %s.", when);
+    }
+  } else {                                        // wylacz najblizszy wlaczony (albo ten o podanej godzinie)
+    int best = -1;
+    for (int i = 0; i < alarms.n; i++) {
+      const Alarm &x = alarms.a[i];
+      if (x.on && x.reminder == a.reminder && (a.minute == 1440 || x.minute == a.minute) && (best < 0 || x.next < alarms.a[best].next)) best = i;
+    }
+    if (best < 0) show = a.reminder ? "Nie ma takiego przypomnienia" : "Nie ma takiego budzika";
+    else {
+      const Alarm &x = alarms.a[best];
+      char t[12];
+      snprintf(t, sizeof(t), "%d:%02d", x.minute / 60, x.minute % 60);
+      show = String(a.reminder ? "Wyłączono przypomnienie " : "Wyłączono budzik ") + t;
+      snprintf(say, sizeof(say), "%s.", show.c_str());
+      if (x.reminder && !x.days) alarms.remove(best); else alarms.toggle(best, now);
+    }
+  }
+  logf("glos: %s", show.c_str());
+  uiWake();
+  uiToast(show);
+  audioBeep(say[0] ? 1200 : 400);
+  if (say[0] && ttsReady()) audioSay(say);
+  if (v.cmd == VA_SET && say[0] && ttsReady()) {   // tresc przypomnienia pobrana na zapas
+    alarmSpeech(a, say, sizeof(say));
+    if (say[0]) audioPrepare(say);
+  }
+}
+
 void alarmsTick() {
   static uint32_t last = 0, startAt = 0, soundAt = 0;
   static int shown = -1, times = 0;
   static uint32_t shownRev = 0;
   time_t now;
   bool clock = alarmsClock(now);
+
+  VoiceAlarm va;
+  if (voiceAlarmTake(va) && clock) applyVoice(va, now);
 
   int key = uiRingKey(), r = alarms.ringing();
   if (key && r >= 0) {

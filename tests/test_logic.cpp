@@ -3,6 +3,7 @@
 #include <vector>
 #include "openwarn.h"
 #include "alarm_book.h"
+#include "voice_alarm.h"
 #include "weather_parse.h"
 #include "signals.h"
 #include <Arduino.h>
@@ -301,6 +302,63 @@ int main() {
     for (int i = 0; i < 12; i++) c.set(-1, mk(false, i, 127, 0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), sat); CHECK(c.n == 10 && c.encode(s, sizeof(s)) < 1150);
     char d[40]; auto days = [&](int m) { Alarm a = mk(false, 0, m, 20270105, ""); alarmDays(a, d, sizeof(d)); return std::string(d); };
     CHECK(days(127) == "codziennie" && days(31) == "pn-pt" && days(96) == "so-nd" && days(5) == "pn, śr" && days(0) == "5.01");
+  }
+  {  // budzik i przypomnienia glosem; sobota 26.12.2026, 11:30
+    time_t now = alarmTime(2026, 11, 26, 690);
+    auto v = [&](const char *t, bool rem, const char *when, const char *text, time_t at = 0) {
+      VoiceAlarm r = voiceAlarmParse(t, at ? at : now);
+      char w[140]; alarmWhen(r.a, at ? at : now, w, sizeof(w));
+      bool ok = r.cmd == VA_SET && r.a.reminder == rem && !strcmp(w, when) && !strcmp(r.a.text, text);
+      if (!ok) printf("GLOS \"%s\": %d %d \"%s\" \"%s\"\n", t, r.cmd, r.a.reminder, w, r.a.text);
+      return ok;
+    };
+    CHECK(v("OK Supla, obudź mnie jutro o siódmej.", false, "jutro o 7:00", ""));
+    CHECK(v("Okej Supla obudź mnie o 7:30", false, "jutro o 7:30", ""));
+    CHECK(v("OK Supla, obudź mnie o 7.30.", false, "jutro o 7:30", ""));
+    CHECK(v("OK Supla ustaw budzik na szóstą czterdzieści pięć", false, "jutro o 6:45", ""));
+    CHECK(v("OK Supla ustaw budzik na 6 rano w poniedziałek", false, "w poniedziałek o 6:00", ""));
+    CHECK(v("OK Supla, ustaw budzik na 6:15 od poniedziałku do piątku do pracy", false, "od poniedziałku do piątku o 6:15", "Do pracy"));
+    CHECK(v("OK Supla budzik codziennie o ósmej", false, "codziennie o 8:00", ""));
+    CHECK(v("OK Supla obudź mnie w dni robocze o wpół do siódmej", false, "od poniedziałku do piątku o 6:30", ""));
+    CHECK(v("OK Supla obudź mnie w weekendy o dziewiątej", false, "w weekendy o 9:00", ""));
+    CHECK(v("OK Supla obudź mnie za pół godziny", false, "dzisiaj o 12:00", ""));
+    CHECK(v("OK Supla obudź mnie w każdy wtorek i czwartek o 5", false, "we wtorki, czwartki o 5:00", ""));
+    CHECK(v("OK Supla obudź mnie o piątej w piątek", false, "w piątek o 5:00", ""));
+    CHECK(v("OK Supla obudź mnie w czwartek o czwartej", false, "w czwartek o 4:00", ""));
+    CHECK(v("OK Supla obudź mnie za kwadrans ósma", false, "jutro o 7:45", ""));
+    CHECK(v("OK Supla obudź mnie dzisiaj o dwudziestej pierwszej trzydzieści", false, "dzisiaj o 21:30", ""));
+    CHECK(v("OK Supla budzik siódma zero pięć", false, "jutro o 7:05", ""));
+    CHECK(v("OK Supla, przypomnij mi za 20 minut o piekarniku.", true, "dzisiaj o 11:50", "O piekarniku"));
+    CHECK(v("OK Supla przypomnij za dwadzieścia minut wyłącz piekarnik", true, "dzisiaj o 11:50", "Wyłącz piekarnik"));
+    CHECK(v("OK Supla przypomnij mi o wyłączeniu piekarnika za pół godziny", true, "dzisiaj o 12:00", "O wyłączeniu piekarnika"));
+    CHECK(v("OK Supla, przypomnij mi o 15:30, żeby odebrać dzieci", true, "dzisiaj o 15:30", "Odebrać dzieci"));
+    CHECK(v("OK Supla przypomnij o trzeciej o lekach", true, "dzisiaj o 15:00", "O lekach"));
+    CHECK(v("OK Supla przypomnij o lekach o ósmej wieczorem", true, "dzisiaj o 20:00", "O lekach"));
+    CHECK(v("OK Supla przypomnij jutro o dziesiątej zadzwonić do mamy", true, "jutro o 10:00", "Zadzwonić do mamy"));
+    CHECK(v("OK Supla przypomnij jutro o trzeciej o wizycie", true, "jutro o 15:00", "O wizycie"));
+    CHECK(v("OK Supla przypomnij kup 2 chleby o 17", true, "dzisiaj o 17:00", "Kup 2 chleby"));
+    CHECK(v("OK Supla przypomnij o 2 chlebach o 17", true, "dzisiaj o 17:00", "O 2 chlebach"));
+    CHECK(v("OK Supla przypomnij mi za godzinę i 20 minut o praniu", true, "dzisiaj o 12:50", "O praniu"));
+    CHECK(v("OK Supla przypomnij za półtorej godziny śmieci", true, "dzisiaj o 13:00", "Śmieci"));
+    CHECK(v("OK Supla przypomnij za dwie godziny zamknij bramę", true, "dzisiaj o 13:30", "Zamknij bramę"));
+    CHECK(v("OK Supla przypomnij za dwa dni o 8 rano o urodzinach", true, "w poniedziałek o 8:00", "O urodzinach"));
+    CHECK(v("OK Supla przypomnij mi za 10 minut", true, "dzisiaj o 11:40", "Minął ustawiony czas"));
+    CHECK(v("OK Supla przypomnij w środy o 18 o śmieciach", true, "w środy o 18:00", "O śmieciach"));
+    CHECK(v("OK Supla przypomnij mi w sobotę o dziewiątej o praniu", true, "2.01 o 9:00", "O praniu"));
+    CHECK(v("OK Supla przypomnij w południe o obiedzie", true, "dzisiaj o 12:00", "O obiedzie"));
+    CHECK(v("OK Supla przypomnij o północy o życzeniach", true, "jutro o 0:00", "O życzeniach"));
+    CHECK(v("OK Supla przypomnij dziesięć po czwartej o herbacie", true, "dzisiaj o 16:10", "O herbacie"));
+    CHECK(v("OK Supla przypomnij o siódmej o meczu", true, "dzisiaj o 19:00", "O meczu"));
+    CHECK(v("OK Supla obudź mnie o siódmej", false, "dzisiaj o 7:00", "", alarmTime(2026, 11, 26, 60)));
+    CHECK(v("OK Supla przypomnij za 5 minut o herbacie", true, "jutro o 0:03", "O herbacie", alarmTime(2026, 11, 26, 1438)));
+    auto cmd = [&](const char *t) { return voiceAlarmParse(t, now); };
+    CHECK(cmd("OK Supla otwórz bramę").cmd == VA_NONE && cmd("").cmd == VA_NONE && cmd("OK Supla, włącz światło").cmd == VA_NONE);
+    CHECK(cmd("OK Supla obudź mnie jutro rano").cmd == VA_NO_TIME && cmd("OK Supla przypomnij mi o praniu").cmd == VA_NO_TIME && cmd("OK Supla. obudź mnie. przypomnij mi").cmd == VA_NO_TIME);
+    CHECK(cmd("OK Supla obudź mnie dzisiaj o siódmej").cmd == VA_PAST);
+    { VoiceAlarm c1 = cmd("OK Supla wyłącz budzik"), c2 = cmd("OK Supla usuń budzik na siódmą trzydzieści"), c3 = cmd("OK Supla skasuj przypomnienie");
+      CHECK(c1.cmd == VA_CANCEL && !c1.a.reminder && c1.a.minute == 1440 && c2.cmd == VA_CANCEL && c2.a.minute == 450 && c3.cmd == VA_CANCEL && c3.a.reminder); }
+    CHECK(cmd("OK Supla przypomnij o ósmej wyłącz budzik").cmd == VA_SET);
+    { std::string z = "przypomnij o 9 "; for (int i = 0; i < 40; i++) z += "żółć "; VoiceAlarm l = cmd(z.c_str()); int k = strlen(l.a.text); CHECK(l.cmd == VA_SET && k <= 71 && k > 60 && ((uint8_t)l.a.text[k - 1] & 0xC0) != 0xC0); }
   }
   {  // pogoda: prawdziwa odpowiedz Open-Meteo
     const char *j = "{\"latitude\":52.23,\"elevation\":113.0,\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"temperature_2m\":\"°C\",\"weather_code\":\"wmo code\",\"is_day\":\"\"},\"current\":{\"time\":\"2026-12-26T10:30\",\"interval\":900,\"temperature_2m\":-4.6,\"weather_code\":3,\"is_day\":0},"

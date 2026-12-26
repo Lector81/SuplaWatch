@@ -6,4 +6,6 @@
 void voiceBegin();                 // uruchamia zadanie nasluchu (po audioBegin())
 String voiceStatus();              // stan do strony i /log
 bool voiceNoticeTake(String &out); // komunikat dla ekranu (prawda, gdy jest nowy)
+struct VoiceAlarm;
+bool voiceAlarmTake(VoiceAlarm &out);   // budzik lub przypomnienie ustawione glosem (prawda, gdy jest nowe)
 bool voiceHoldsMemory();          // prawda, gdy otwarte jest polaczenie z Groq (zajmuje pamiec)

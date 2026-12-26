@@ -9,7 +9,7 @@ i steruje nimi dotykiem oraz głosem.
 - wykres temperatury z 24 godzin, 7 albo 30 dni,
 - komendy głosowe po polsku i mówione komunikaty o zmianie stanu (opcjonalnie),
 - wygaszacz z zegarem cyfrowym i pogodą,
-- budzik i przypomnienia,
+- budzik i przypomnienia, ustawiane także głosem,
 - ostrzeżenie, gdy brama, drzwi lub okno są za długo otwarte,
 - instalacja z przeglądarki, ustawienia na stronie panelu, aktualizacja z internetu.
 
@@ -104,8 +104,21 @@ wysyła, bo impuls mógłby zatrzymać albo odwrócić ruch bramy. „Otwórz ob
 
 Gdy ta sama komenda jest przy dwóch kanałach, panel odpowie „niejednoznaczne” i nic nie zrobi. Na początek włącz **tryb testowy** na stronie „Głos”.
 
-Panel stale słucha mikrofonu, a po wykryciu mowy wysyła do 4 s nagrania do **Groq (Whisper)** albo własnego serwera. Klucz Groq: console.groq.com.
+Panel stale słucha mikrofonu, a po wykryciu mowy wysyła do 7 s nagrania do **Groq (Whisper)** albo własnego serwera. Klucz Groq: console.groq.com.
 Limit: 15 zapytań na minutę. Certyfikat Groq nie jest weryfikowany.
+
+### Budzik i przypomnienia głosem
+
+| Powiedz | Co się stanie |
+|---|---|
+| „OK Supla, obudź mnie jutro o siódmej” | budzik jutro o 7:00 |
+| „OK Supla, ustaw budzik na 6:15 od poniedziałku do piątku” | budzik w dni robocze |
+| „OK Supla, przypomnij za 20 minut o piekarniku” | przypomnienie za 20 minut |
+| „OK Supla, przypomnij jutro o dziesiątej zadzwonić do mamy” | przypomnienie jutro o 10:00 |
+| „OK Supla, wyłącz budzik” | wyłącza najbliższy budzik (tak samo „skasuj przypomnienie”) |
+
+Panel powtarza na ekranie i głosem, co zrozumiał. Przypomnienie bez pory dnia trafia na najbliższą pasującą godzinę: „o trzeciej” powiedziane w południe to 15:00.
+Budzik „o siódmej” to zawsze 7:00 rano; wieczorny ustawisz, mówiąc „o siódmej wieczorem”. Gdy budzik dzwoni, wyłącz go klawiszem, bo panel wtedy nie słucha.
 
 ### Własny serwer rozpoznawania mowy (zamiast Groq)
 

@@ -637,7 +637,8 @@ static void handleVoice() {
   check("Włącz sterowanie głosem", "voice", cfg.voiceOn);
   check("Tryb testowy: rozpoznaje komendy i pokazuje je na ekranie, ale niczym nie steruje", "vtest", cfg.voiceTest);
   field("Słowo wywoławcze", "vwake", cfg.voiceWake, "maxlength=40 placeholder='np. OK Supla'");
-  out("<p class=m>Mów: słowo wywoławcze i komenda, np. &bdquo;OK Supla, otwórz bramę&rdquo;. Komendy ustawiasz przy <a href=/kanaly>kanałach</a>. "
+  out("<p class=m>Mów: słowo wywoławcze i komenda, np. &bdquo;OK Supla, otwórz bramę&rdquo;. Komendy ustawiasz przy <a href=/kanaly>kanałach</a>.</p>"
+      "<p class=m>Budzik i przypomnienia: &bdquo;OK Supla, obudź mnie jutro o siódmej&rdquo;, &bdquo;OK Supla, przypomnij za 20 minut o piekarniku&rdquo;, &bdquo;OK Supla, wyłącz budzik&rdquo;.</p><p class=m>"
       "Puste słowo wywoławcze nie jest zalecane, bo panel zareaguje na zwykłą rozmowę.</p></div>");
   out("<div class=c><h2>Rozpoznawanie mowy</h2><p class=m>Panel cały czas słucha mikrofonu, a po wykryciu mowy wysyła nagranie do Groq albo do Twojego serwera.</p>");
   secret("Klucz API Groq (console.groq.com)", "groqkey", cfg.groqKey.length() > 0);

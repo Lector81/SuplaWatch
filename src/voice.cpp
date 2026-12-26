@@ -4,6 +4,8 @@
 #include "eventlog.h"
 #include "supla_api.h"
 #include "voice_match.h"
+#include "voice_alarm.h"
+#include "alarms.h"
 #include "ota.h"
 #include <WiFi.h>
 #include "groq_tls.h"
@@ -11,7 +13,7 @@
 static const int FRAME = 512;                       // 32 ms przy 16 kHz
 static const int RATE = 16000;
 static const int PREROLL_FRAMES = 10;               // 320 ms przed wykryciem mowy
-static const int TOTAL_SAMPLES = RATE * 4;          // stala dlugosc wysylanego nagrania: 4 s (reszta uzupelniana cisza)
+static const int TOTAL_SAMPLES = RATE * 7;          // stala dlugosc wysylanego nagrania: 7 s (reszta uzupelniana cisza)
 static const int MIN_VOICED_MS = 900;               // krotszy dzwiek (suma glosnych ramek) uznajemy za szum i nie wysylamy do konca
 static const int SEND_PREROLL = 6;                  // ile ostatnich ramek sprzed wykrycia wysylamy od razu (6 x 32 ms)
 static const int GAIN = 3;                          // stale wzmocnienie nagrania
@@ -218,6 +220,38 @@ static String readResponse(String &err) {
   return jsonText(resp);
 }
 
+// Budzik i przypomnienie: rozumie to zadanie glosu, a lista budzikow zmienia sie w zadaniu loop (alarms.cpp)
+static VoiceAlarm alarmBox;
+static volatile bool alarmNew = false;
+bool voiceAlarmTake(VoiceAlarm &out) {
+  if (!alarmNew) return false;
+  out = alarmBox;
+  alarmNew = false;
+  return true;
+}
+
+// true = zdanie bylo o budziku lub przypomnieniu. Sprawdzane przed kanalami: "przypomnij za 10 minut: zamknij brame" nie moze zamknac bramy.
+static bool handleAlarm(const String &text) {
+  time_t now;
+  bool clock = alarmsClock(now);
+  VoiceAlarm va = voiceAlarmParse(text.c_str(), now);
+  if (va.cmd == VA_NONE) return false;
+  const char *kind = va.a.reminder ? "przypomnienie" : "budzik";
+  char when[140] = "";
+  if (va.cmd == VA_SET) alarmWhen(va.a, now, when, sizeof(when));
+  const char *err = !clock ? "panel nie zna jeszcze godziny" : va.cmd == VA_NO_TIME ? "podaj godzinę, np. o 7:30" : va.cmd == VA_PAST ? "ten termin już minął" : nullptr;
+  logf("glos: %s: %s %s \"%s\"", kind, err ? err : va.cmd == VA_CANCEL ? "wylacz" : when, cfg.voiceTest ? "(test)" : "", va.a.text);
+  if (err || cfg.voiceTest) {
+    snprintf(lastResult, sizeof(lastResult), "%s: %s", kind, err ? err : "TEST (nie wykonano)");
+    postNotice(err ? String("Głos: ") + err : String("TEST głos: ") + kind + " " + (va.cmd == VA_CANCEL ? "wyłącz" : when));
+    audioBeep(err ? 400 : 1200);
+    return true;
+  }
+  snprintf(lastResult, sizeof(lastResult), "%s %s", kind, va.cmd == VA_CANCEL ? "wylacz" : when);
+  if (!alarmNew) { alarmBox = va; alarmNew = true; }
+  return true;
+}
+
 static void handleText(String text, uint32_t dt) {
   CfgLock lock;   // dopasowanie i wyslanie komendy na tej samej wersji listy kanalow
   text.trim();
@@ -225,6 +259,7 @@ static void handleText(String text, uint32_t dt) {
   heardAscii.trim();
   snprintf(lastHeard, sizeof(lastHeard), "%.90s", heardAscii.c_str());
   VoiceMatch m = voiceMatch(text);
+  if (m.wake && handleAlarm(text)) return;
   char label[64] = "";
   if (m.result == VM_OK) {
     if (m.op == OP_BOTH) snprintf(label, sizeof(label), "otwórz obie bramy");
@@ -258,7 +293,7 @@ static void handleText(String text, uint32_t dt) {
 }
 
 // Wysyla jedna komende: naglowki od razu, potem dzwiek na biezaco z mikrofonu (bez bufora nagrania).
-// Dlugosc ciala jest stala (3 s) - jesli komenda jest krotsza, reszte uzupelnia cisza.
+// Dlugosc ciala jest stala (TOTAL_SAMPLES) - jesli komenda jest krotsza, reszte uzupelnia cisza.
 static void streamUtterance(const int16_t *preroll, int prerollStart, const int16_t *firstUnused, float thr) {
   (void)firstUnused;
   const String B = "----gatepanel7d3a91";

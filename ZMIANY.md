@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 1.9.0
+- Nowość: **budzik i przypomnienia ustawiane głosem**, np. „OK Supla, obudź mnie jutro o siódmej” albo „OK Supla, przypomnij za 20 minut o piekarniku”.
+- Panel powtarza na ekranie i głosem, co zrozumiał. „OK Supla, wyłącz budzik” wyłącza najbliższy.
+- Nagranie komendy może trwać do 7 s zamiast 4 s.
+
 ## 1.8.0
 - Nowość: **budzik i przypomnienia**, razem do 10 pozycji. Dodajesz je na nowej stronie „Budzik”: godzina, dni tygodnia albo jedna data i treść.
 - Budzik wysuwa się z dołu z klawiszami **Drzemka** i **Wyłącz**, przypomnienie z klawiszami **Za 10 min** i **OK**. Z włączoną syntezą mowy panel odczytuje treść.

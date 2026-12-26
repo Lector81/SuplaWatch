@@ -124,5 +124,7 @@ String voicePrompt(int maxBytes) {
   };
   for (int i = 0; i < cfg.chCount; i++) { add(cfg.ch[i].phraseA); add(cfg.ch[i].phraseB); }
   add(cfg.bothPhrase);
+  add("Obudź mnie");
+  add("Przypomnij mi");
   return p;
 }
