@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "config.h"
 #include "icons.h"
+#include "wxicons.h"
 #include "history.h"
 #include "updater.h"
 #include "version.h"
@@ -26,6 +27,7 @@ static Arduino_GFX *gfx = new Arduino_ST7789(bus, LCD_RST, 0 /* rotation */, tru
 static const int STRIP = 20;
 static uint16_t strip[W * STRIP];
 static int oy = 0;                        // przesuniecie rysunku w pionie (zsuwany ekran stanu)
+static int ox = 0;                        // i w poziomie (wygaszacz wysuwany z lewej)
 static int sTop = 0, sBot = 0;            // wiersze ekranu objete paskiem
 
 static inline uint16_t mix(uint16_t bg, uint16_t fg, int a) {   // a = 0..15
@@ -36,6 +38,7 @@ static inline uint16_t mix(uint16_t bg, uint16_t fg, int a) {   // a = 0..15
 }
 
 static void fillRect(int x, int y, int w, int h, uint16_t c) {
+  x += ox;
   y += oy;
   int x1 = x + w > W ? W : x + w, y1 = y + h > sBot ? sBot : y + h;
   if (x < 0) x = 0;
@@ -57,6 +60,7 @@ static void roundRect(int x, int y, int w, int h, int r, uint16_t c, int fillTo 
 }
 
 static void mask(const Mask &m, int x, int y, uint16_t c) {
+  x += ox;
   int stride = (m.w + 1) / 2;
   for (int j = 0; j < m.h; j++) {
     int sy = y + j + oy;
@@ -181,6 +185,11 @@ static const uint32_t TOAST_MS = 5000;
 
 static UiModel cur;
 static int curtain = 0, curtainTo = 0;   // ile wierszy od gory zakrywa ekran stanu: 0 = schowany, H = caly
+// Wygaszacz wysuwany z lewej
+static int saver = 0, saverTo = 0;       // ile kolumn od lewej zakrywa: 0 = schowany, W = caly
+static uint32_t activeAt = 0;            // ostatni dotyk, komunikat albo zmiana stanu
+static bool saverDirty = false, saverArmed = false, saverFinger = false, saverHold = false;
+static void saverActivity() { activeAt = millis(); saverTo = 0; }
 static bool first = true, dirtyList = true, dirtyHead = true;
 static uint32_t seenRev = 0;
 static String toast;
@@ -659,6 +668,7 @@ void uiConfigChanged() {
   dimmer.wake(millis());
   openView(V_LIST, 0);   // lista mogla sie zmienic pod palcem
   dirtyList = true;
+  saverActivity();
 }
 
 void uiWake() { dimmer.wake(millis()); }
@@ -667,6 +677,7 @@ void uiToast(const String &msg) {
   toast = msg;
   toastAt = millis();
   dirtyHead = true;
+  saverActivity();
 }
 
 static int updPct = -1;
@@ -790,6 +801,8 @@ void uiShowUpdate(bool on) {
   updBtnDown = false;
   updRev = updaterRev() - 1;
   curtain = curtainTo = 0;
+  saver = saverTo = 0;
+  activeAt = millis();
   if (!on) first = true;                // uiRender() narysuje zwykly ekran od nowa
 }
 
@@ -817,6 +830,105 @@ static void paintCurtain() {
   }
 }
 
+// ---------------- Wygaszacz: zegar i pogoda, wysuwany z lewej ----------------
+static const int CK_Y1 = 48, CK_Y2 = 88, CK_H = 84;      // zegar: z pogoda i bez niej
+
+// Cyfra siedmiosegmentowa 46x84; zgaszone segmenty ledwie widoczne, jak w prawdziwym zegarze. d: 0-9, 10 = kreska
+static void digit7(int x, int y, int d) {
+  static const uint8_t SEG[] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x40};   // bity: a b c d e f g
+  const int w = 46, h = CK_H, t = 9, half = h / 2;
+  for (int s = 0; s < 7; s++) {
+    uint16_t c = SEG[d] >> s & 1 ? C_GREEN : 0x08A1;
+    if (s == 0 || s == 3 || s == 6) {                // poziome, ze scietymi koncami
+      int cy = y + (s == 0 ? t / 2 : s == 3 ? h - 1 - t / 2 : half);
+      for (int k = -(t / 2); k <= t / 2; k++) fillRect(x + 6 + abs(k), cy + k, w - 12 - 2 * abs(k), 1, c);
+    } else {                                         // pionowe
+      int cx = x + (s == 1 || s == 2 ? w - 1 - t / 2 : t / 2), y0 = y + (s == 1 || s == 5 ? 6 : half + 2), n = half - 7;
+      for (int k = -(t / 2); k <= t / 2; k++) fillRect(cx + k, y0 + abs(k), 1, n - 2 * abs(k), c);
+    }
+  }
+}
+static int clockY() { return cur.wxOn ? CK_Y1 : CK_Y2; }
+static void drawClock() {
+  static const int X[] = {13, 65, 0, 129, 181};
+  const int y = clockY();
+  for (int i = 0; i < 5; i++) {
+    if (i == 2) continue;
+    char c = cur.clock.length() == 5 ? cur.clock[i] : '-';
+    digit7(X[i], y, c >= '0' && c <= '9' ? c - '0' : 10);
+  }
+  if (cur.clock.length() != 5 || millis() / 1000 % 2 == 0)
+    for (int k = 0; k < 2; k++) roundRect(115, y + 24 + k * 28, 10, 10, 3, C_GREEN);
+}
+static void drawSaver() {
+  textC(clockY() - 18, widthOf(kFontM, cur.date.c_str()) > W - 24 ? kFontS : kFontM, C_WHITE, cur.date.c_str());
+  drawClock();
+  if (!cur.wxOn) return;
+  const WeatherData &w = cur.wx;
+  const int ix = 26, iy = 144;
+  WxIcon k = weatherIcon(w.code);
+  if (k == WX_CLEAR) mask(w.day ? kWxSun : kWxMoon, ix, iy, C_YELLOW);
+  else {
+    if (k == WX_PARTLY) mask(w.day ? kWxSunBack : kWxMoonBack, ix, iy, C_YELLOW);
+    mask(kWxCloud, ix, iy, k == WX_PARTLY || k == WX_FOG ? 0xD6BA : C_GREY);
+    if (k == WX_RAIN) mask(kWxRain, ix, iy, C_CYAN);
+    if (k == WX_SNOW) mask(kWxSnow, ix, iy, C_WHITE);
+    if (k == WX_STORM) mask(kWxBolt, ix, iy, C_YELLOW);
+    if (k == WX_FOG) mask(kWxFog, ix, iy, C_GREY);
+  }
+  char t[8];
+  snprintf(t, sizeof(t), "%d", w.temp);
+  int tw = kTempDigits[11].w;
+  for (const char *p = t; *p; p++) tw += kTempDigits[*p == '-' ? 10 : *p - '0'].w;
+  int x = 166 - tw / 2 + 6;
+  for (const char *p = t; *p; p++) { const Mask &m = kTempDigits[*p == '-' ? 10 : *p - '0']; mask(m, x, 158, C_WHITE); x += m.w; }
+  mask(kTempDigits[11], x, 158, C_WHITE);
+  if (w.range) {
+    char r[32];
+    snprintf(r, sizeof(r), "od %d° do %d°", w.lo, w.hi);
+    text(166 - widthOf(kFontS, r) / 2, 212, kFontS, C_GREY, r);
+  }
+  textC(240, kFontM, C_WHITE, weatherText(w.code));
+  textC(262, kFontM, C_GREY, cur.city.c_str());
+}
+static bool sameSaver(const UiModel &a, const UiModel &b) {
+  return a.clock == b.clock && a.date == b.date && a.city == b.city && a.wxOn == b.wxOn &&
+         (!a.wxOn || (a.wx.temp == b.wx.temp && a.wx.code == b.wx.code && a.wx.day == b.wx.day && a.wx.range == b.wx.range && a.wx.lo == b.wx.lo && a.wx.hi == b.wx.hi));
+}
+static void paintSaver() {
+  for (int s = 0; s < H;) {
+    int limit = s < HEAD_H ? HEAD_H : H;
+    sTop = s;
+    sBot = s + STRIP > limit ? limit : s + STRIP;
+    memset(strip, 0, sizeof(strip));
+    if (saver < W) { if (s < HEAD_H) drawHead(); else drawBody(); }
+    if (saver > 0) {
+      fillRect(0, sTop, saver, sBot - sTop, C_BLACK);
+      ox = saver - W;
+      drawSaver();
+      ox = 0;
+    }
+    gfx->draw16bitRGBBitmap(0, sTop, strip, W, sBot - sTop);
+    s = sBot;
+  }
+}
+
+// Czy na wybranych kanalach zmienil sie stan inny niz pomiar. Pierwszy odczyt i powrot po braku lacznosci sie nie licza.
+static bool statesChanged() {
+  static uint32_t id[MAX_USED] = {0};
+  static uint8_t ev[MAX_USED] = {0};
+  bool changed = false;
+  for (int i = 0; i < cfg.chCount; i++) {
+    SuplaUsed u;
+    uint8_t e = suplaUsedGet(i, u) && u.known && !u.offline && u.kind != CK_HVAC && suplaStatus.link == SL_OK ? (uint8_t)u.event : (uint8_t)CE_NONE;
+    if (id[i] != cfg.ch[i].id) { id[i] = cfg.ch[i].id; ev[i] = CE_NONE; }
+    if (e == CE_NONE) continue;
+    if (ev[i] != CE_NONE && ev[i] != e) changed = true;
+    ev[i] = e;
+  }
+  return changed;
+}
+
 static bool sameRows(const UiModel &a, const UiModel &b) {
   for (int i = 0; i < 3; i++)
     if (a.rows[i].label != b.rows[i].label || a.rows[i].value != b.rows[i].value || a.rows[i].color != b.rows[i].color || a.rows[i].bars != b.rows[i].bars) return false;
@@ -833,7 +945,9 @@ void uiRender(const UiModel &m) {
     if (hint || updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
     return;
   }
-  if (m.warnCount > 0 && !m.showStatus) {
+  if (m.warnCount > 0 && !m.showStatus && (saver || saverTo)) saverActivity();      // najpierw wygaszacz zjezdza w lewo
+  else if (m.warnCount > 0 && !m.showStatus) {
+    activeAt = millis();
     bool draw = !warnOn || first || !sameWarn(m, cur);
     cur = m;
     first = false;
@@ -850,6 +964,8 @@ void uiRender(const UiModel &m) {
   bool mode = first || m.showStatus != cur.showStatus;
   bool head = mode || m.linkColor != cur.linkColor || m.linkText != cur.linkText || m.clock != cur.clock;
   bool status = mode || m.linkColor != cur.linkColor || m.title != cur.title || m.hint != cur.hint || !sameRows(m, cur);
+  if (seenRev != suplaStatus.rev && statesChanged()) saverActivity();
+  if (!sameSaver(m, cur)) saverDirty = true;
   bool body = mode || m.linkColor != cur.linkColor || m.empty != cur.empty || seenRev != suplaStatus.rev;
   cur = m;
   first = false;
@@ -916,9 +1032,45 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
   }
   if (first || cur.showStatus) {
     curtain = curtainTo = 0;
+    saver = saverTo = 0;
+    activeAt = now;
     if (view != V_LIST) openView(V_LIST, 0);
     list.cancel();
     return false;
+  }
+  // --- wygaszacz: wysuwa sie z lewej po czasie albo gestem w prawo, znika w lewo po dotknieciu, komunikacie i zmianie stanu
+  {
+    static bool was = false, swipe = false;
+    static int sx = 0, sy = 0;
+    if (down) activeAt = now;
+    if (!saver && !saverTo) {
+      bool home = view == V_LIST && !curtain && !curtainTo;
+      if (pass && !was) { sx = x; sy = y; swipe = home; }
+      if (!pass) swipe = false;
+      if (swipe && abs(x - sx) > 14 && abs(x - sx) > abs(y - sy)) list.block();     // ruch w bok niczym nie steruje
+      if (swipe && abs(y - sy) > 40) swipe = false;
+      bool idle = cfg.saverSec && !down && (int32_t)(now - activeAt) >= (int32_t)cfg.saverSec * 1000;
+      if (home && ((swipe && x - sx >= 50) || idle)) { saverTo = W; saverArmed = !down; saverFinger = false; swipe = false; }
+    }
+    was = pass;
+    if (saver || saverTo) {
+      static uint32_t sec = 0;
+      if (!down) {
+        if (saverFinger) saverTo = 0;
+        saverArmed = true;                 // palec, ktory wysunal wygaszacz, go nie zamyka
+      }
+      saverFinger = down && saverArmed;
+      if (saver != saverTo) {
+        saver += saverTo > saver ? 48 : -48;
+        paintSaver();
+        saverDirty = false;
+        if (saver == 0) { dirtyHead = dirtyList = true; saverHold = true; }
+      } else if (saverDirty) { saverDirty = false; paint(0, H, drawSaver); }
+      else if (sec != now / 1000) { sec = now / 1000; paint(clockY(), CK_H, drawClock); }
+      list.block();
+      if (saver || saverTo) return false;
+    }
+    if (saverHold) { if (down) pass = false; else saverHold = false; }
   }
   // --- ekran stanu zsuwany gestem od gory
   {

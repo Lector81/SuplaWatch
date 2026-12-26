@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "tts.h"
 #include "voice.h"
+#include "weather.h"
 #include "ota.h"
 #include "webauth.h"
 #include <esp_random.h>
@@ -725,7 +726,28 @@ static void handleScreen() {
   field("Jasność po przygaszeniu (0-100 %)", "diml", String(cfg.dimLevel), "min=0 max=100 required", "number");
   out("</div><div>");
   field("Przygaś po (s), 0 = nigdy", "dims", String(cfg.dimSec), "min=0 max=3600 required", "number");
-  out("</div></div><p class=m>Pierwszy dotyk przygaszonego ekranu tylko go rozjaśnia.</p></div><div class=c><h2>Wykres temperatury</h2><label for=cdays>Pokazywany okres</label><select id=cdays name=cdays>");
+  out("</div><div>");
+  field("Wygaszacz po (s), 0 = tylko gestem", "savs", String(cfg.saverSec), "min=0 max=3600 required", "number");
+  out("</div></div><p class=m>Pierwszy dotyk przygaszonego ekranu tylko go rozjaśnia. Wygaszacz pokazuje zegar i pogodę. Oba czasy liczą się od ostatniego dotknięcia. "
+      "Wygaszacz wysuniesz też sam, przesuwając palcem po liście w prawo. Znika po dotknięciu, komunikacie i zmianie stanu kanału, ale nie przy zmianie temperatury.</p></div>"
+      "<div class=c><h2>Pogoda na wygaszaczu</h2><label for=wxq>Miejscowość</label><div style='display:flex;gap:8px'><input id=wxq autocomplete=off placeholder='np. Kraków' value=\"" + esc(cfg.wxCity) + "\"><button type=button class=g id=wxs>Szukaj</button></div>"
+      "<div id=wxr hidden><label for=wxl>Wybierz z listy</label><select id=wxl></select></div>"
+      "<input type=hidden name=wxc value=\"" + esc(cfg.wxCity) + "\"><input type=hidden name=wxla value=" + String(cfg.wxLat) + "><input type=hidden name=wxlo value=" + String(cfg.wxLon) + "><p class=m id=wxm role=status>");
+  WeatherData w;
+  if (!cfg.wxCity.length()) out("Wpisz nazwę i naciśnij Szukaj. Puste pole = wygaszacz bez pogody.");
+  else if (weatherGet(w)) out(esc(cfg.wxCity) + ", teraz: " + String(w.temp) + " °C, " + weatherText(w.code) + ".");
+  else out(*weatherError() ? "Nie udało się pobrać pogody: " + String(weatherError()) + ". Panel spróbuje ponownie." : String("Pobieram pogodę..."));
+  out("</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div>"
+      "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value;"
+      "function set(c,a,o){n('wxc').value=c;n('wxla').value=a;n('wxlo').value=o;ok=c}"
+      "function pick(){var r=L[g('wxl').value];q.value=r.name;set(r.name,Math.round(r.latitude*100),Math.round(r.longitude*100));g('wxm').textContent='Wybrano: '+r.name+'. Zapisz ustawienia.'}"
+      "function find(){var t=q.value.trim();if(!t){set('',0,0);g('wxr').hidden=true;g('wxm').textContent='Bez pogody. Zapisz ustawienia.';return}g('wxm').textContent='Szukam...';"
+      "fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=pl&name='+encodeURIComponent(t)).then(function(r){return r.json()}).then(function(d){L=d.results||[];var s=g('wxl');s.textContent='';"
+      "L.forEach(function(r,i){var o=document.createElement('option');o.value=i;o.textContent=[r.name,r.admin2,r.admin1,r.country].filter(Boolean).join(', ');s.appendChild(o)});g('wxr').hidden=!L.length;"
+      "if(L.length)pick();else g('wxm').textContent='Nie znaleziono takiej miejscowości.'}).catch(function(){g('wxm').textContent='Nie udało się wyszukać. Sprawdź połączenie z internetem.'})}"
+      "g('wxs').onclick=find;g('wxl').onchange=pick;q.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();find()}};"
+      "q.form.addEventListener('submit',function(e){var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
+  out("<div class=c><h2>Wykres temperatury</h2><label for=cdays>Pokazywany okres</label><select id=cdays name=cdays>");
   static const int cd[] = {1, 7, 30};
   static const char *const cn[] = {"24 godziny", "7 dni", "30 dni"};
   for (int i = 0; i < 3; i++) out("<option value=" + String(cd[i]) + (cfg.chartDays == cd[i] ? " selected>" : ">") + cn[i] + "</option>");
@@ -767,6 +789,13 @@ static void saveScreen() {
   cfg.warnTo = parseHm(server.arg("wqt"), cfg.warnTo);
   int days = server.arg("cdays").toInt();
   cfg.chartDays = days == 1 || days == 30 ? days : 7;
+  cfg.saverSec = constrain(server.arg("savs").toInt(), 0, 3600);
+  String city = server.arg("wxc");
+  city.trim();
+  if (city.length() > 60) city = city.substring(0, 60);
+  cfg.wxCity = city;
+  cfg.wxLat = constrain(server.arg("wxla").toInt(), -9000, 9000);
+  cfg.wxLon = constrain(server.arg("wxlo").toInt(), -18000, 18000);
   cfg.touchAct = server.hasArg("touch");
   cfg.brightness = constrain(server.arg("bright").toInt(), 10, 100);
   cfg.dimLevel = constrain(server.arg("diml").toInt(), 0, 100);

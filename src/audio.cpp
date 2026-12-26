@@ -3,6 +3,7 @@
 #include "eventlog.h"
 #include "mp3_decode.h"
 #include "signals.h"
+#include "weather.h"
 #include "tts.h"
 #include "ota.h"
 #include "updater.h"
@@ -322,6 +323,7 @@ static void audioTask(void *) {
       if (r.kind == 'S' || (r.kind == 'W' && warnValid(r))) playSpeech(r);
       else if (r.kind == 'W') continue;
       else if (r.kind == 'A') { if (warnValid(r)) playWarn(r); }
+      else if (r.kind == 'M') weatherFetch();
       else if (r.kind == 'H') {
         playing = true;          // nasluch oddaje pamiec na czas pobierania
         waitVoiceMemory();
@@ -393,6 +395,12 @@ bool audioHistory(uint32_t id, int days) {
   r.kind = 'H';
   snprintf(r.name, sizeof(r.name), "%lu", (unsigned long)id);
   snprintf(r.text, sizeof(r.text), "%d", days);
+  return xQueueSend(q, &r, 0) == pdTRUE;
+}
+bool audioWeather() {
+  if (!q) return false;
+  Req r = {};
+  r.kind = 'M';
   return xQueueSend(q, &r, 0) == pdTRUE;
 }
 bool audioUpdate(bool install) {

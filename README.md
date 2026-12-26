@@ -8,6 +8,7 @@ i steruje nimi dotykiem oraz głosem.
 - bramy, furtki, światła, ściemniacze, rolety, zawory, termostaty, termometry i czujniki, do 16 kanałów na ekranie,
 - wykres temperatury z 24 godzin, 7 albo 30 dni,
 - komendy głosowe po polsku i mówione komunikaty o zmianie stanu (opcjonalnie),
+- wygaszacz z zegarem cyfrowym i pogodą,
 - ostrzeżenie, gdy brama, drzwi lub okno są za długo otwarte,
 - instalacja z przeglądarki, ustawienia na stronie panelu, aktualizacja z internetu.
 
@@ -15,7 +16,7 @@ i steruje nimi dotykiem oraz głosem.
 
 To projekt hobbystyczny, niezwiązany z producentem SUPLA. Działa na prawdziwej płytce i jest dalej rozwijany.
 
-![Ekrany panelu: lista kanałów, brama, roleta, ściemniacz, termostat, wykres temperatury, ostrzeżenie o otwarciu, stan połączenia](grafiki/ekrany.png)
+![Ekrany panelu: lista kanałów, brama, roleta, zegar i pogoda, termostat, wykres temperatury, ostrzeżenie o otwarciu, stan połączenia](grafiki/ekrany.png)
 
 ## Instalacja z przeglądarki
 
@@ -129,6 +130,17 @@ Bez syntezy mowy panel nie mówi, tylko odtwarza krótkie sygnały po komendach 
 
 Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta SD (opcjonalna): **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest
 obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w `/log` widać też stan karty i wynik ostatniego odtwarzania.
+
+## Wygaszacz: zegar i pogoda
+
+Wygaszacz pokazuje zielony zegar cyfrowy, datę i aktualną pogodę. Wysuwa się z lewej po ustawionym czasie albo gdy przesuniesz palcem po liście w prawo.
+Znika po dotknięciu, przy komunikacie i przy zmianie stanu kanału. Zmiana temperatury go nie chowa.
+
+Na stronie **Ekran i dźwięk** ustaw „Wygaszacz po (s)” (0 = tylko gestem). Ten czas jest niezależny od przygaszania ekranu. Miejscowość wpisz w części
+„Pogoda na wygaszaczu”, naciśnij „Szukaj”, wybierz ją z listy i zapisz. Bez miejscowości wygaszacz pokazuje sam zegar.
+
+Pogodę panel pobiera co 20 minut z [Open-Meteo.com](https://open-meteo.com) (dane na licencji CC BY 4.0, bezpłatnie do użytku niekomercyjnego). Zapytanie idzie bez
+szyfrowania i zawiera tylko położenie miejscowości zaokrąglone do około kilometra.
 
 ## Ostrzeżenie o otwarciu
 

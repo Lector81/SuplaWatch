@@ -1,5 +1,11 @@
 # Co się zmieniło
 
+## 1.6.0
+- Nowość: **wygaszacz z zielonym zegarem cyfrowym, datą i pogodą**. Wysuwa się z lewej po ustawionym czasie albo gestem: przesuń palcem po liście w prawo.
+- Znika w lewo po dotknięciu, komunikacie i zmianie stanu kanału (poza temperaturą). Dotknięcie wygaszacza niczym nie steruje.
+- Czas wygaszacza (osobny od przygaszania, domyślnie wyłączony) i miejscowość ustawiasz na stronie „Ekran i dźwięk”. Pogoda pochodzi z Open-Meteo.com i nie wymaga konta ani klucza.
+- Przesunięcie palca w bok przerywa przytrzymanie kanału, więc nie uruchomi go przypadkiem.
+
 ## 1.5.0
 - Nowość: **ostrzeżenie o otwarciu**. Gdy brama, furtka, drzwi lub okno są otwarte dłużej niż ustawiony czas, panel pokazuje ostrzeżenie i co minutę gra sygnał,
   aż do zamknięcia albo dotknięcia ekranu. Z włączoną syntezą mowy mówi też, co jest otwarte.

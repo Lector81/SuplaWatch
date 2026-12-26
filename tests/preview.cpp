@@ -77,7 +77,7 @@ int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.5.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.6.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -192,6 +192,33 @@ int main() {
     tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); run(300); on(1); run(50); on(0); run(100); say("ostrzezenie na rozwinietym ekranie stanu", curtainShown() == 0);
     on(1); uiShowUpdate(true); run(50); uiRender(m); { static uint16_t w1[284][240]; memcpy(w1, screen, sizeof(w1)); uiShowUpdate(false); uiRender(m); run(50); say("BOOT ma pierwszenstwo, potem ostrzezenie wraca", memcmp(w1, screen, sizeof(w1)) && !same()); }
     run(300000); say("dluzsza bezczynnosc nie zamyka ostrzezenia", !same()); m.showStatus = true; uiRender(m); m.showStatus = false; on(0); run(200); 
+  }
+  {  // wygaszacz z zegarem i pogoda
+    m.clock = "18:52"; m.date = "sobota, 26 grudnia"; uiRender(m); uiWake(); run(6000);
+    while (fakeMs / 1000 % 2) run(10); run(20);
+    static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
+    auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto right = [&](int y, int from = 60, int to = 160) { for (tx = from; tx < to; tx += 12) run(10, true, y); };
+    lastAct = {-1, OP_HOLD, 0};
+    right(130, 60, 132); save("z_wysuwa.ppm"); run(1500, true, 130); say("gest w prawo wysuwa zegar i niczym nie steruje", !same() && lastAct.used == -1);
+    run(3000); say("puszczenie palca go nie chowa", !same()); save("z_zegar.ppm");
+    tx = 45; run(1200, true, 210); run(300); say("dotkniecie chowa i niczym nie steruje", same() && lastAct.used == -1 && viewIndex() < 0);
+    tx = 60; run(300, true, 130); right(130, 60, 90); run(1500, true, 130); run(50); say("ruch w bok przerywa przytrzymanie", lastAct.used == -1 && same());
+    m.wxOn = true; m.city = "Zakopane"; m.wx.temp = -12; m.wx.lo = -15; m.wx.hi = -4; m.wx.range = true;
+    right(130); run(300);
+    const int codes[] = {0, 1, 2, 3, 45, 63, 75, 95, 2, 0};
+    for (int i = 0; i < 10; i++) { m.wx.code = codes[i]; m.wx.day = i < 8; if (i == 8) { m.wx.temp = 27; m.wx.lo = 9; m.wx.hi = 31; m.date = "poniedziałek, 26 października"; m.city = "Konstantynów Łódzki koło Łodzi"; } uiRender(m); run(20); save((std::string("z_") + char('0' + i) + ".ppm").c_str()); }
+    for (tx = 200; tx > 120; tx -= 10) run(10, true, 100); run(300); m.wxOn = false; m.date = "sobota, 26 grudnia"; uiRender(m); run(100); say("gest w lewo chowa", same());
+    cfg.saverSec = 30; uiConfigChanged(); uiRender(m); run(29000); say("przed czasem lista", same()); run(1500); say("po czasie zegar", !same());
+    suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); say("sama aktualizacja pomiarow nie chowa", !same());
+    demo[2].sub0 = 0; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); bool gone = same(); demo[2].sub0 = 1; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); say("zmiana stanu furtki chowa", gone && same());
+    run(29000); say("po zmianie czas liczy sie od nowa", same()); run(1500); uiToast("Test"); run(300); save("z_komunikat.ppm"); run(5500); say("komunikat chowa", same());
+    run(31000); say("znowu zegar", !same()); m.warn[0] = {"Furtka", "od 10 min", (uint8_t)0}; m.warnCount = 1; uiRender(m); run(40); save("z_ostrzezenie_ruch.ppm"); run(200); uiRender(m); run(20); save("z_ostrzezenie.ppm"); uiWarnTouched(); tap(100, 100); say("ostrzezenie zastepuje zegar", uiWarnTouched()); m.warnCount = 0; uiRender(m); run(100); say("po ostrzezeniu lista", same());
+    run(31000); uiShowUpdate(true); run(20); uiShowUpdate(false); uiRender(m); run(100); say("BOOT zamyka wygaszacz", same());
+    tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); run(300); run(40000); say("rozwiniety ekran stanu zostaje", curtainShown() > 0); for (int y = 270; y > 150; y -= 11) run(10, true, y); run(300);
+    open(4); for (tx = 60; tx < 200; tx += 10) run(10, true, 132); run(100); say("na suwaku gest w bok nie wysuwa zegara", viewIndex() == 4); back(); run(300);
+    cfg.dimSec = 5; uiConfigChanged(); run(40000); lastAct = {-1, OP_HOLD, 0}; tx = 100; run(1300, true, 130); run(300); say("przygaszony zegar: jedno dotkniecie chowa, nie steruje", lastAct.used == -1); 
+    cfg.saverSec = 0; cfg.dimSec = 60; uiConfigChanged(); m.showStatus = true; uiRender(m); m.showStatus = false; uiRender(m); run(200);
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");

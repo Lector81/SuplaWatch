@@ -4,7 +4,7 @@ Kanaly, komendy glosowe, dotyk, przygaszanie:
   g++ -std=gnu++17 -I../tests/shim -I. ../tests/test_logic.cpp channels.cpp announce.cpp voice_match.cpp icons.cpp -o test_logic && ./test_logic
 
 Podglad ekranow (zapisuje pliki .ppm w biezacym katalogu):
-  g++ -std=gnu++17 -fpermissive -I../tests/shim -I. ../tests/preview.cpp ui.cpp channels.cpp announce.cpp icons.cpp -o preview && ./preview
+  g++ -std=gnu++17 -fpermissive -I../tests/shim -I. ../tests/preview.cpp ui.cpp channels.cpp announce.cpp icons.cpp wxicons.cpp -o preview && ./preview
 
 Protokol SUPLA (<atrapa> = katalog z plikiem esp8266-compat.h zawierajacym '#define ICACHE_FLASH_ATTR'):
   gcc -c -w -DESP32 -DARDUINO -DARDUINO_ARCH_ESP32 -I<atrapa> -I. supla_common/*.c

@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "supla_api.h"
+#include "weather_parse.h"
 
 #define C_BLACK 0x0000
 #define C_WHITE 0xFFFF
@@ -35,6 +36,10 @@ struct UiModel {
   // Ostrzezenie o otwarciu: zaslania liste, dopoki warnCount > 0. Na ekranie mieszcza sie trzy kanaly.
   struct Warn { String name, since; uint8_t icon = 0; } warn[3];
   int warnCount = 0;
+  // Wygaszacz: zegar (clock, date) i pogoda
+  String date, city;
+  bool wxOn = false;
+  WeatherData wx;
 };
 
 void uiBegin();

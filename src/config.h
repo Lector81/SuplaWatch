@@ -41,6 +41,9 @@ struct Config {
   uint8_t brightness = 100; // podswietlenie 10-100 %
   uint16_t dimSec = 60;     // po tylu sekundach bez dotyku ekran przygasa (0 = nigdy)
   uint8_t dimLevel = 8;     // podswietlenie po przygaszeniu 0-100 %
+  uint16_t saverSec = 0;    // po tylu sekundach bez dotyku wysuwa sie wygaszacz z zegarem (0 = tylko gestem)
+  String wxCity;            // miejscowosc do pogody (puste = bez pogody) i jej polozenie w setnych stopnia
+  int16_t wxLat = 0, wxLon = 0;
   uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
   bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia
   bool touchAct = true;     // przytrzymanie kanalu na ekranie wykonuje akcje (wylaczone = tylko przewijanie i podglad)

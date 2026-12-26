@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <vector>
 #include "openwarn.h"
+#include "weather_parse.h"
 #include "signals.h"
 #include <Arduino.h>
 #include "config.h"
@@ -272,6 +273,15 @@ int main() {
       char fn[32]; snprintf(fn, sizeof(fn), "/tmp/sygnal_%d.raw", k);
       if (FILE *f = fopen(fn, "wb")) { fwrite(all.data(), 2, all.size(), f); fclose(f); }
     }
+  }
+  {  // pogoda: prawdziwa odpowiedz Open-Meteo
+    const char *j = "{\"latitude\":52.23,\"elevation\":113.0,\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"temperature_2m\":\"°C\",\"weather_code\":\"wmo code\",\"is_day\":\"\"},\"current\":{\"time\":\"2026-12-26T10:30\",\"interval\":900,\"temperature_2m\":-4.6,\"weather_code\":3,\"is_day\":0},"
+                    "\"daily_units\":{\"time\":\"iso8601\",\"temperature_2m_max\":\"°C\",\"temperature_2m_min\":\"°C\"},\"daily\":{\"time\":[\"2026-12-26\"],\"temperature_2m_max\":[5.2],\"temperature_2m_min\":[-0.6]}}";
+    WeatherData w;
+    CHECK(weatherParse(j, w) && w.temp == -5 && w.code == 3 && !w.day && w.range && w.lo == -1 && w.hi == 5);
+    CHECK(!weatherParse("{\"error\":true,\"reason\":\"x\"}", w) && !weatherParse("", w) && !weatherParse("{\"current\":{\"temperature_2m\":null,\"weather_code\":3}}", w));
+    CHECK(weatherParse("{\"current\":{\"temperature_2m\":1.0,\"weather_code\":95}}", w) && !w.range && w.day);
+    CHECK(weatherIcon(0) == WX_CLEAR && weatherIcon(2) == WX_PARTLY && weatherIcon(48) == WX_FOG && weatherIcon(66) == WX_RAIN && weatherIcon(75) == WX_SNOW && weatherIcon(82) == WX_RAIN && weatherIcon(86) == WX_SNOW && weatherIcon(99) == WX_STORM);
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);
   return bad ? 1 : 0;

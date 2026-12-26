@@ -20,6 +20,7 @@
 #include "ota.h"
 #include "version.h"
 #include "voice.h"
+#include "weather.h"
 #include "openwarn.h"
 #include <esp_timer.h>
 
@@ -339,6 +340,14 @@ static void render() {
     default: m.linkText = "brak połączenia"; m.linkColor = C_RED; break;
   }
   m.clock = clockText();
+  time_t t = time(nullptr);
+  if (m.clock.length()) {
+    struct tm tmv;
+    localtime_r(&t, &tmv);
+    m.date = String(dayName(tmv.tm_wday)) + ", " + String(tmv.tm_mday) + " " + monthName(tmv.tm_mon);
+  }
+  m.wxOn = weatherGet(m.wx);
+  m.city = cfg.wxCity;
   m.title = "SUPLA";
   String addr = wifi ? "http://" + WiFi.localIP().toString() : String("http://192.168.4.1");
 
@@ -419,6 +428,7 @@ void loop() {
   warnTick();
   prepareSpeech();
   historyTick();
+  weatherTick();
   otaConfirmTick();
 
   static uint32_t lastUi = 0;
