@@ -71,13 +71,14 @@ static void save(const char *f) {
   fclose(p);
 }
 static int tx = 120;
-static int run(int ms, bool down = false, int y = 0) { int f = -1; for (int t = 0; t < ms; t += 10) { fakeMs += 10; UiAction a; if (uiTick(down, tx, y, a)) { f = a.used; lastAct = a; } } return f; }
+static const UiModel *live = nullptr;      // jak w main.cpp: dane co 200 ms
+static int run(int ms, bool down = false, int y = 0) { int f = -1; for (int t = 0; t < ms; t += 10) { fakeMs += 10; if (live && fakeMs % 200 == 0) uiRender(*live); UiAction a; if (uiTick(down, tx, y, a)) { f = a.used; lastAct = a; } } return f; }
 
 int main() {
   cfg.chCount = 9;
   uiBegin();
   UiModel m;
-  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.6.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
+  m.showStatus = true; m.title = "SUPLA"; m.hint = "Supla Watch 1.7.0 by Lector"; m.linkText = "łączenie..."; m.linkColor = C_YELLOW;
   m.rows[0] = {"POŁĄCZ TELEFON Z SIECIĄ", "SuplaWatch-4F2A", C_YELLOW}; m.rows[1] = {"I OTWÓRZ STRONĘ", "http://192.168.4.1", C_YELLOW};
   m.linkColor = C_ORANGE; uiRender(m); save("0_konfiguracja.ppm");
   m.linkColor = C_YELLOW;
@@ -101,6 +102,7 @@ int main() {
   run(60, true, 60); run(600); uiToast("Piwnica: włączono"); run(100); save("6b_komunikat.ppm"); run(6000); save("6c_po.ppm");
   for (int y = 50; y < 280; y += 3) run(10, true, y);
   run(2000);
+  live = &m;
   // osobne ekrany: kazdy kanal po kolei
   cfg.chCount = 12;
   for (int i = 0; i < 12; i++) cfg.ch[i].screen = 1;
@@ -154,15 +156,15 @@ int main() {
     open(5); memcpy(before, screen, sizeof(screen)); pullDown(); run(300); say("dziala tez na ekranie kanalu", !same()); up(); say("wraca na ekran kanalu", same() && viewIndex() == 5); back();
     pullDown(); run(300); m.showStatus = true; uiRender(m); run(500); up(); say("bez polaczenia ekran stanu zostaje mimo gestu", !same()); m.showStatus = false; uiRender(m); run(200); say("po powrocie polaczenia znika sam", curtainShown() == 0);
     m.showStatus = true; uiRender(m); run(500); say("utrata polaczenia pokazuje go sama", !same()); m.showStatus = false; uiRender(m); run(200);
-    pullDown(); run(300); uiShowUpdate(true); run(100); uiRender(m); uiShowUpdate(false); uiRender(m); run(200); say("BOOT na rozwinietym ekranie stanu", curtainShown() == 0);
+    pullDown(); run(300); uiShowUpdate(true); run(120); uiRender(m); uiShowUpdate(false); run(500); say("BOOT na rozwinietym ekranie stanu", curtainShown() == 0);
     // klawisz BOOT: strona aktualizacji
     run(4000); memcpy(before, screen, sizeof(screen));
-    uiShowUpdate(true); run(50); uiRender(m); save("a_sprawdz.ppm");
+    uiShowUpdate(true); run(120); uiRender(m); save("a_sprawdz.ppm");
     tap(120, 210); say("Sprawdz", uchk == 1 && uins == 0); ust = UP_CHECKING; urev++; run(50); save("a_sprawdzam.ppm"); tap(120, 210); say("w trakcie przycisk nieaktywny", uchk == 1);
     ust = UP_CURRENT; urev++; run(50); save("a_aktualna.ppm"); ust = UP_ERROR; urev++; run(50); save("a_blad.ppm");
     ust = UP_AVAILABLE; urev++; run(50); save("a_dostepna.ppm");
     for (int y = 235; y > 150; y -= 14) run(10, true, y); run(60); uiRender(m); run(100); say("gest w gore zamyka, nie instaluje", !uiUpdateOpen() && uins == 0 && same());
-    uiShowUpdate(true); run(50); tap(120, 210); say("Aktualizuj", uins == 1 && uchk == 1); ust = UP_DOWNLOADING; upct = 42; urev++; run(50); save("a_pobieram.ppm");
+    uiShowUpdate(true); run(120); tap(120, 210); say("Aktualizuj", uins == 1 && uchk == 1); ust = UP_DOWNLOADING; upct = 42; urev++; run(50); save("a_pobieram.ppm");
     run(90000); say("podczas pobierania strona zostaje", uiUpdateOpen()); ust = UP_DONE; upct = 100; urev++; run(50); save("a_gotowe.ppm");
     ust = UP_IDLE; urev++; m.holdTitle = "Nowe hasło do strony"; m.holdLeft = 6; m.holdText = "Trzymaj, aby odblokować nadanie nowego hasła."; uiRender(m); save("b_haslo.ppm");
     m.holdDanger = true; m.holdTitle = "Puść klawisz!"; m.holdLeft = 8; m.holdText = "Zmiana hasła jest odblokowana. Dalsze trzymanie skasuje WSZYSTKIE ustawienia panelu."; uiRender(m); save("b_uwaga.ppm");
@@ -179,18 +181,21 @@ int main() {
     run(4000); uiRender(m); run(200);
     static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
     auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
-    auto on = [&](int n) { m.warnCount = n; uiRender(m); };
+    auto on = [&](int n) { m.warnCount = n; uiRender(m); run(150); };
     m.warn[0] = {"Brama wjazdowa", "od 12 min", (uint8_t)0}; m.warn[1] = {"Drzwi balkonowe w salonie", "od 1 h 05 min", (uint8_t)0}; m.warn[2] = {"Okno w kuchni", "od 10 min", (uint8_t)0};
     { SuplaUsed u; for (int i = 0; i < 3; i++) { suplaUsedGet(1, u); m.warn[i].icon = u.icon; } }
     on(4); save("o_cztery.ppm"); on(2); save("o_dwa.ppm"); on(1); save("o_jeden.ppm"); say("ostrzezenie zaslania liste", !same());
     run(100); say("bez dotkniecia nic", !uiWarnTouched());
-    q = tap(45, 210, 1200); say("dotkniecie wycisza i niczym nie steruje", q.used == -1 && uiWarnTouched() && !uiWarnTouched());
+    q = tap(45, 150, 1200); say("dotkniecie poza klawiszem nic nie robi", q.used == -1 && !uiWarnTouched());
+    tx = 60; run(60, true, 250); run(60, true, 150); run(60); say("zjechanie z klawisza nie wycisza", !uiWarnTouched());
+    tx = 60; run(60, true, 250); save("o_klawisz.ppm"); run(60); say("klawisz wycisza i niczym nie steruje", lastAct.used == -1 && uiWarnTouched() && !uiWarnTouched());
+    m.warnCount = 0; uiRender(m); run(20); save("o_ruch.ppm"); run(300); say("zjezdza w dol", same()); on(1);
     on(0); run(100); say("po ostrzezeniu wraca ta sama lista", same());
-    lastAct = {-1, OP_HOLD, 0}; run(100, true, 130); on(1); run(1500, true, 130); run(50); say("palec sprzed ostrzezenia nie wycisza ani nie steruje", !uiWarnTouched() && lastAct.used == -1);
-    run(100, true, 130); on(0); run(1500, true, 130); run(100); say("palec trzymany po ostrzezeniu nie steruje", lastAct.used == -1 && viewIndex() < 0 && same());
+    lastAct = {-1, OP_HOLD, 0}; run(100, true, 130); m.warnCount = 1; uiRender(m); run(1500, true, 130); run(50); say("palec sprzed ostrzezenia nie wycisza ani nie steruje", !uiWarnTouched() && lastAct.used == -1);
+    run(100, true, 130); m.warnCount = 0; uiRender(m); run(1500, true, 130); run(100); say("palec trzymany po ostrzezeniu nie steruje", lastAct.used == -1 && viewIndex() < 0 && same());
     open(9); tx = 200; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; on(1); run(100); say("ostrzezenie nie gubi ustawianej temperatury", lastAct.op == OP_TEMP && lastAct.used == 9); on(0); run(100);
     tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); run(300); on(1); run(50); on(0); run(100); say("ostrzezenie na rozwinietym ekranie stanu", curtainShown() == 0);
-    on(1); uiShowUpdate(true); run(50); uiRender(m); { static uint16_t w1[284][240]; memcpy(w1, screen, sizeof(w1)); uiShowUpdate(false); uiRender(m); run(50); say("BOOT ma pierwszenstwo, potem ostrzezenie wraca", memcmp(w1, screen, sizeof(w1)) && !same()); }
+    on(1); uiShowUpdate(true); run(120); uiRender(m); { static uint16_t w1[284][240]; memcpy(w1, screen, sizeof(w1)); uiShowUpdate(false); run(700); say("BOOT ma pierwszenstwo, potem ostrzezenie wraca", memcmp(w1, screen, sizeof(w1)) && !same()); }
     run(300000); say("dluzsza bezczynnosc nie zamyka ostrzezenia", !same()); m.showStatus = true; uiRender(m); m.showStatus = false; on(0); run(200); 
   }
   {  // wygaszacz z zegarem i pogoda
@@ -213,12 +218,26 @@ int main() {
     suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); say("sama aktualizacja pomiarow nie chowa", !same());
     demo[2].sub0 = 0; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); bool gone = same(); demo[2].sub0 = 1; suplaStatus.rev = suplaStatus.rev + 1; uiRender(m); run(300); say("zmiana stanu furtki chowa", gone && same());
     run(29000); say("po zmianie czas liczy sie od nowa", same()); run(1500); uiToast("Test"); run(300); save("z_komunikat.ppm"); run(5500); say("komunikat chowa", same());
-    run(31000); say("znowu zegar", !same()); m.warn[0] = {"Furtka", "od 10 min", (uint8_t)0}; m.warnCount = 1; uiRender(m); run(40); save("z_ostrzezenie_ruch.ppm"); run(200); uiRender(m); run(20); save("z_ostrzezenie.ppm"); uiWarnTouched(); tap(100, 100); say("ostrzezenie zastepuje zegar", uiWarnTouched()); m.warnCount = 0; uiRender(m); run(100); say("po ostrzezeniu lista", same());
-    run(31000); uiShowUpdate(true); run(20); uiShowUpdate(false); uiRender(m); run(100); say("BOOT zamyka wygaszacz", same());
+    run(31000); say("znowu zegar", !same()); m.warn[0] = {"Furtka", "od 10 min", (uint8_t)0}; m.warnCount = 1; uiRender(m); run(40); save("z_ostrzezenie_ruch.ppm"); run(200); uiRender(m); run(20); save("z_ostrzezenie.ppm"); run(100); uiWarnTouched(); tap(100, 250); say("ostrzezenie zastepuje zegar", uiWarnTouched()); m.warnCount = 0; uiRender(m); run(200); say("po ostrzezeniu lista", same());
+    run(31000); uiShowUpdate(true); run(120); uiShowUpdate(false); run(500); say("BOOT zamyka wygaszacz", same());
     tx = 120; for (int y = 8; y < 120; y += 12) run(10, true, y); run(300); run(40000); say("rozwiniety ekran stanu zostaje", curtainShown() > 0); for (int y = 270; y > 150; y -= 11) run(10, true, y); run(300);
     open(4); for (tx = 60; tx < 200; tx += 10) run(10, true, 132); run(100); say("na suwaku gest w bok nie wysuwa zegara", viewIndex() == 4); back(); run(300);
     cfg.dimSec = 5; uiConfigChanged(); run(40000); lastAct = {-1, OP_HOLD, 0}; tx = 100; run(1300, true, 130); run(300); say("przygaszony zegar: jedno dotkniecie chowa, nie steruje", lastAct.used == -1); 
     cfg.saverSec = 0; cfg.dimSec = 60; uiConfigChanged(); m.showStatus = true; uiRender(m); m.showStatus = false; uiRender(m); run(200);
+  }
+  {  // aktualizacja wysuwana z prawej
+    ust = UP_IDLE; urev++; run(6000); static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
+    auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto side = [&](int y, int from, int to) { for (tx = from; from < to ? tx < to : tx > to; tx += from < to ? 12 : -12) run(10, true, y); };
+    lastAct = {-1, OP_HOLD, 0}; int c0 = uchk;
+    side(210, 200, 124); save("p_ruch.ppm"); run(1500, true, 210); say("gest w lewo wysuwa aktualizacje", uiUpdateOpen() && !same()); run(60);
+    say("palec, ktory ja wysunal, nic nie naciska", uchk == c0 && lastAct.used == -1); save("p_strona.ppm");
+    side(210, 60, 180); run(1200, true, 210); run(300); say("gest w prawo chowa, nic nie naciska", !uiUpdateOpen() && same() && uchk == c0 && lastAct.used == -1);
+    for (int y = 270; y > 150; y -= 11) run(10, true, y); run(1500); bool up = !uiUpdateOpen(); for (int k = 0; k < 4; k++) { for (int y = 60; y < 270; y += 7) run(10, true, y); run(300, true, 270); run(50); }
+    say("bez powiadomien z dolu nic sie nie wysuwa", up && viewIndex() < 0);
+    uiShowUpdate(true); run(20); uiShowUpdate(false); run(500); say("szybkie dwa razy BOOT", !uiUpdateOpen());
+    run(500); open(9); tx = 200; run(50, true, 135); run(60); lastAct = {-1, OP_HOLD, 0}; uiShowUpdate(true); run(200); say("aktualizacja nie gubi ustawianej temperatury", lastAct.op == OP_TEMP && lastAct.used == 9); uiShowUpdate(false); run(600);
+    m.showStatus = true; run(200); uiShowUpdate(true); run(30); save("p_stan.ppm"); run(300); uiShowUpdate(false); run(600); save("p_stan2.ppm"); m.showStatus = false; run(600);
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");

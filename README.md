@@ -80,6 +80,8 @@ Ustawienia ze starszej wersji (Wi-Fi, SUPLA, dwie bramy, ich komendy głosowe, o
 - Sterowanie dotykiem można całkiem wyłączyć na stronie „Ekran i dźwięk”; podgląd i wykresy działają nadal.
 - **Przygaszanie:** domyślnie po 60 s. Pierwszy dotyk tylko rozjaśnia ekran.
 - **Ekran stanu połączenia** (z adresem panelu): przesuń palcem od góry ekranu w dół. Zostaje, aż przesuniesz palcem od dołu do góry.
+- **Gesty na liście kanałów:** w prawo = zegar i pogoda (z lewej), w lewo = strona aktualizacji (z prawej), od góry w dół = stan połączenia.
+  Powiadomienia wysuwają się z dołu same i znikają po naciśnięciu klawisza.
 - **Klawisz BOOT:** krótko = strona aktualizacji, ponownie = powrót. Przytrzymanie 10 s pozwala przez 15 minut nadać nowe hasło do strony,
   po potwierdzeniu numerem i hasłem identyfikatora dostępu z SUPLA Cloud. Przytrzymanie 20 s kasuje **wszystkie** ustawienia. Nie trzymaj BOOT podczas włączania
   zasilania, bo płytka uruchomi się w trybie wgrywania.
@@ -150,7 +152,7 @@ Panel może ostrzegać, gdy brama, furtka, drzwi lub okno są otwarte za długo.
 2. Na stronie **Ekran i dźwięk** ustaw wspólny czas (1–120 min, domyślnie 10) i sygnał: gong, piski albo syrenę. „Odtwórz” gra wybrany sygnał na panelu.
 
 Po przekroczeniu czasu ekran pokazuje, co jest otwarte i od kiedy, a sygnał powtarza się co minutę. Z włączoną syntezą mowy panel mówi też
-np. „Brama wjazdowa jest nadal otwarta.” Dotknięcie ekranu tylko wycisza ostrzeżenie, do zamknięcia i ponownego otwarcia. W czasie **ciszy nocnej** ostrzeżenie
+np. „Brama wjazdowa jest nadal otwarta.” Ostrzeżenie wysuwa się z dołu. Klawisz „Wycisz” ucisza je do zamknięcia i ponownego otwarcia. W czasie **ciszy nocnej** ostrzeżenie
 jest tylko na ekranie. Częściowe otwarcie liczy się jako otwarte. Po ponownym uruchomieniu panelu czas liczy się od nowa.
 
 To przypomnienie, a nie system alarmowy: wymaga połączenia z SUPLA, a głośnik panelu jest mały.

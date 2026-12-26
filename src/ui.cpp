@@ -317,7 +317,7 @@ static void mask2x(const Mask &m, int x, int y, uint16_t c) {
     return (i & 1) ? b & 15 : b >> 4;
   };
   for (int j = 0; j < m.h * 2; j++) {
-    int sy = y + j;
+    int sy = y + j + oy;
     if (sy < sTop || sy >= sBot) continue;
     uint16_t *d = &strip[(sy - sTop) * W];
     int j0 = (j - 1) >> 1, fy = (j & 1) ? 1 : 3;            // srodki pikseli przesuniete o 1/4
@@ -700,7 +700,8 @@ void uiUpdate(int percent) {
 }
 
 // ---------------- Strona aktualizacji (klawisz BOOT) ----------------
-static bool updOpen = false, updBtnDown = false;
+static bool updOpen = false, updBtnDown = false, updHold = false;   // updHold: palec, ktory wysunal strone, musi sie oderwac
+static int updX = 0;                     // ile kolumn od prawej zakrywa: 0 = schowana, W = cala
 static uint32_t updTouchAt = 0, updRev = 0;
 
 static const char *updButton() {       // napis na przycisku albo nullptr, gdy nie ma co nacisnac
@@ -758,38 +759,46 @@ static void drawUpdPage() {
   homeBar();
 }
 
-// ---------------- Ostrzezenie o otwarciu ----------------
-static bool warnOn = false, warnTouched = false, warnFinger = false, warnArmed = false;
+// ---------------- Powiadomienia wysuwane z dolu: ostrzezenie o otwarciu ----------------
+static bool warnOn = false, warnTouched = false, warnArmed = false, warnBtn = false;
+static int warnY = 0;                    // ile wierszy od dolu zakrywa: 0 = schowane, H = cale
+static UiModel::Warn warnRow[3];         // tresc zostaje na czas zjezdzania w dol
+static int warnRows = 0;
+static const int WB_Y = 224, WB_H = 52;  // klawisz
 bool uiWarnTouched() { bool t = warnTouched; warnTouched = false; return t; }
 
 static void drawWarn() {
-  int n = cur.warnCount > 3 ? 3 : cur.warnCount;
-  fillRect(0, 0, W, 38, C_RED);
-  textC(25, kFontM, C_WHITE, "Nadal otwarte!");
+  int n = warnRows > 3 ? 3 : warnRows;
+  fillRect(0, 0, W, 36, C_RED);
+  textC(24, kFontM, C_WHITE, warnRows > 3 ? ("Nadal otwarte: " + String(warnRows)).c_str() : "Nadal otwarte!");
   if (n == 1) {
-    mask2x(kIcons[cur.warn[0].icon], (W - 88) / 2, 52, C_RED);
+    mask2x(kIcons[warnRow[0].icon], (W - 88) / 2, 46, C_RED);
     String l[2];
-    int k = wrapLines(cur.warn[0].name, 216, kFontM, l, 2);
-    for (int i = 0; i < k; i++) textC(162 + i * 19, kFontM, C_WHITE, l[i].c_str());
-    textC(k > 1 ? 214 : 200, kFontL, C_WHITE, cur.warn[0].since.c_str());
+    int k = wrapLines(warnRow[0].name, 216, kFontM, l, 2);
+    for (int i = 0; i < k; i++) textC(154 + i * 19, kFontM, C_WHITE, l[i].c_str());
+    textC(k > 1 ? 208 : 194, kFontL, C_WHITE, warnRow[0].since.c_str());
   } else {
     for (int i = 0; i < n; i++) {
-      int y = 44 + i * 62;
-      roundRect(8, y, 224, 58, 10, C_CARD);
-      mask(kIcons[cur.warn[i].icon], 16, y + 7, C_RED);
-      text(72, y + 24, kFontM, C_WHITE, cur.warn[i].name.c_str(), 152);
-      text(72, y + 46, kFontM, C_ORANGE, cur.warn[i].since.c_str(), 152);
+      int y = 41 + i * 60;
+      roundRect(8, y, 224, 56, 10, C_CARD);
+      mask(kIcons[warnRow[i].icon], 16, y + 6, C_RED);
+      text(72, y + 23, kFontM, C_WHITE, warnRow[i].name.c_str(), 152);
+      text(72, y + 45, kFontM, C_ORANGE, warnRow[i].since.c_str(), 152);
     }
-    if (cur.warnCount > 3) textC(246, kFontS, C_WHITE, ("i jeszcze " + String(cur.warnCount - 3)).c_str());
   }
-  textC(270, kFontM, C_GREY, "Dotknij, aby wyciszyć");
+  roundRect(12, WB_Y, 216, WB_H, 10, warnBtn ? C_HOLD : C_TOAST);
+  textC(WB_Y + 32, kFontM, C_WHITE, "Wycisz");
 }
 
-static bool sameWarn(const UiModel &a, const UiModel &b) {
-  if (a.warnCount != b.warnCount) return false;
-  for (int i = 0; i < 3 && i < a.warnCount; i++)
-    if (a.warn[i].name != b.warn[i].name || a.warn[i].since != b.warn[i].since || a.warn[i].icon != b.warn[i].icon) return false;
-  return true;
+// Przejmuje tresc z danych ekranu; false = nic sie nie zmienilo
+static bool takeWarn(const UiModel &m) {
+  bool diff = m.warnCount != warnRows;
+  for (int i = 0; i < 3 && i < m.warnCount; i++) {
+    diff |= m.warn[i].name != warnRow[i].name || m.warn[i].since != warnRow[i].since || m.warn[i].icon != warnRow[i].icon;
+    warnRow[i] = m.warn[i];
+  }
+  warnRows = m.warnCount;
+  return diff;
 }
 
 bool uiUpdateOpen() { return updOpen; }
@@ -797,25 +806,52 @@ void uiShowUpdate(bool on) {
   dimmer.wake(millis());
   updTouchAt = millis();
   if (updOpen == on) return;
-  updOpen = on;
+  updOpen = on;                          // sama strona wjezdza i zjezdza w uiTick()
   updBtnDown = false;
-  updRev = updaterRev() - 1;
-  curtain = curtainTo = 0;
-  saver = saverTo = 0;
+  updHold = true;
   activeAt = millis();
-  if (!on) first = true;                // uiRender() narysuje zwykly ekran od nowa
 }
 
 // ---------------- Zsuwany ekran stanu ----------------
 static bool headTap = false;             // dotknieto i puszczono naglowek (bez zsuwania ekranu stanu)
 static bool curtainDone = false;         // czekamy na oderwanie palca po zwinieciu
 
+static void drawSaver();
 static void drawBody() {
   if (view == V_LIST) drawList();
   else if (view == V_CONTROL) drawControl();
   else if (view == V_HVAC) drawHvac();
   else drawChart();
 }
+// To, co jest pod spodem wysuwanego ekranu, dla jednego paska (nie przekracza granicy HEAD_H)
+static void drawBase() {
+  if (cur.showStatus) drawStatus();
+  else if (warnOn && warnY == H) drawWarn();
+  else if (curtain) { drawStatus(); homeBar(); }
+  else if (saver) drawSaver();
+  else if (sTop < HEAD_H) drawHead();
+  else drawBody();
+}
+// Rysuje od wiersza from w dol: spod, a na nim draw() przesuniete o dx i dy
+template <typename F> static void paintOver(int from, int dx, int dy, F draw) {
+  for (int s = from; s < H;) {
+    int limit = s < HEAD_H ? HEAD_H : s < dy ? dy : H;
+    sTop = s;
+    sBot = s + STRIP > limit ? limit : s + STRIP;
+    memset(strip, 0, sizeof(strip));
+    if (dx || s < dy) drawBase();
+    if (s >= dy) {
+      fillRect(dx, sTop, W - dx, sBot - sTop, C_BLACK);
+      ox = dx;
+      oy = dy;
+      draw();
+      ox = oy = 0;
+    }
+    gfx->draw16bitRGBBitmap(0, sTop, strip, W, sBot - sTop);
+    s = sBot;
+  }
+}
+
 static void paintCurtain() {
   for (int s = 0; s < H;) {
     int limit = s < curtain ? curtain : s < HEAD_H ? HEAD_H : H;       // pasek nie moze przekroczyc granicy ekranow
@@ -938,28 +974,27 @@ static bool sameRows(const UiModel &a, const UiModel &b) {
 void uiRender(const UiModel &m) {
   if (updPct >= 0) return;
   bool hint = m.hint != cur.hint || m.holdTitle != cur.holdTitle || m.holdText != cur.holdText || m.holdLeft != cur.holdLeft;
-  if (updOpen) {           // strona aktualizacji zaslania wszystko, dane zapamietaj na pozniej
+  if (updOpen || updX) {   // strona aktualizacji zaslania wszystko, dane zapamietaj na pozniej
     cur = m;
-    warnOn = false;
     first = false;
-    if (hint || updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
+    if (updX == W && updOpen && (hint || updRev != updaterRev())) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
     return;
   }
   if (m.warnCount > 0 && !m.showStatus && (saver || saverTo)) saverActivity();      // najpierw wygaszacz zjezdza w lewo
   else if (m.warnCount > 0 && !m.showStatus) {
     activeAt = millis();
-    bool draw = !warnOn || first || !sameWarn(m, cur);
+    bool diff = takeWarn(m);
     cur = m;
     first = false;
-    if (!warnOn) { warnOn = true; warnArmed = false; warnTouched = false; }
-    if (draw) paint(0, H, drawWarn);
+    if (!warnOn) { warnOn = true; warnArmed = warnTouched = warnBtn = false; }
+    else if (diff && warnY == H) paint(0, H, drawWarn);
     return;
   }
-  if (warnOn) {            // koniec ostrzezenia: zwykly ekran od nowa; palec, ktory jest jeszcze na ekranie, niczym nie steruje
+  if (m.showStatus && (warnOn || warnY)) { warnOn = false; warnY = 0; first = true; }
+  if (warnOn || warnY) {   // koniec ostrzezenia: zjezdza w dol
     warnOn = false;
-    first = true;
-    curtain = curtainTo = 0;
-    openView(V_LIST, 0);
+    cur = m;
+    return;
   }
   bool mode = first || m.showStatus != cur.showStatus;
   bool head = mode || m.linkColor != cur.linkColor || m.linkText != cur.linkText || m.clock != cur.clock;
@@ -981,6 +1016,13 @@ void uiRender(const UiModel &m) {
   dirtyList |= body;
 }
 
+// Swiezo ustawiona, jeszcze nie wyslana temperatura - nie moze przepasc, gdy inny ekran zaslania termostat
+static bool tempPending(UiAction &out) {
+  if (view != V_HVAC || tSet == INT16_MIN || tSent) return false;
+  out = {viewCh, OP_TEMP, tSet};
+  return true;
+}
+
 bool uiTick(bool down, int x, int y, UiAction &out) {
   if (updPct >= 0) return false;
   // Pobieranie uruchomione ze strony WWW: ekran tez pokazuje postep, takze gdy byl przygaszony
@@ -995,15 +1037,35 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     setBacklight(level);
   }
 
-  // --- strona aktualizacji
+  // --- strona aktualizacji: wjezdza z prawej (BOOT albo gest w lewo), znika w prawo
+  if (updOpen ? updX < W : updX > 0) {
+    updX += updOpen ? 48 : -48;
+    if (updX > 0) paintOver(0, W - updX, 0, drawUpdPage);
+    if (updX == W) {                     // zaslonila wszystko: reszta wraca do listy
+      bool send = tempPending(out);
+      updRev = updaterRev();
+      warnOn = false;
+      warnY = curtain = curtainTo = saver = saverTo = 0;
+      if (view != V_LIST) openView(V_LIST, 0);
+      return send;
+    }
+    if (updX == 0) { first = true; saverHold = true; }      // uiRender() narysuje zwykly ekran od nowa
+    return false;
+  }
   if (updOpen) {
     static bool was = false, sw = false;
-    static int sy = 0, ly = 0;
+    static int sx = 0, sy = 0;
     bool busy = updaterState() == UP_DOWNLOADING || updaterState() == UP_DONE || updaterState() == UP_CHECKING;
     if (busy) { dimmer.wake(now); updTouchAt = now; }
-    if (pass && !was) { sy = y; sw = false; updBtnDown = updButton() && y >= BT_Y && y < BT_Y + BT_H; }
+    if (!down) updHold = false;
+    if (updHold) pass = false;
+    if (pass && !was) { sx = x; sy = y; sw = false; updBtnDown = updButton() && y >= BT_Y && y < BT_Y + BT_H; }
     bool b0 = updBtnDown;
-    if (pass) { ly = y; updTouchAt = now; if (abs(ly - sy) > 14) updBtnDown = false; if (sy >= 200 && sy - y >= 60) sw = true; }
+    if (pass) {
+      updTouchAt = now;
+      if (abs(y - sy) > 14 || abs(x - sx) > 14) updBtnDown = false;
+      if ((sy >= 200 && sy - y >= 60) || (x - sx >= 50 && x - sx > abs(y - sy))) sw = true;
+    }
     bool released = was && !pass;
     was = pass;
     if (b0 != updBtnDown) updRev = updaterRev() - 1;
@@ -1013,22 +1075,41 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       updRev = updaterRev() - 1;
     }
     if (updRev != updaterRev()) { updRev = updaterRev(); paint(0, H, drawUpdPage); }
-    if (!busy && ((released && sw) || (int32_t)(now - updTouchAt) > (int32_t)VIEW_IDLE_MS)) uiShowUpdate(false);
+    if (!busy && ((pass && sw) || (int32_t)(now - updTouchAt) > (int32_t)VIEW_IDLE_MS)) { was = false; uiShowUpdate(false); }
     return false;
   }
 
-  // --- ostrzezenie o otwarciu: dotkniecie tylko wycisza
-  if (warnOn) {
-    bool send = view != V_LIST && tSet != INT16_MIN && !tSent;       // nie zgub swiezo ustawionej temperatury
-    if (send) out = {viewCh, OP_TEMP, tSet};
-    if (view != V_LIST) openView(V_LIST, 0);
-    if (!down) {
-      if (warnArmed && warnFinger) warnTouched = true;
-      warnArmed = true;                  // palec, ktory byl na ekranie przed ostrzezeniem, sie nie liczy
-    }
-    warnFinger = down;
+  // --- powiadomienie: wjezdza z dolu, zjezdza po nacisnieciu klawisza albo zamknieciu; poza klawiszem dotyk nic nie robi
+  if (warnOn || warnY) {
+    int to = warnOn ? H : 0;
     list.block();
-    return send;
+    if (warnY != to) {
+      int top = H - warnY;
+      warnY += to > warnY ? 57 : -57;
+      if (warnY > H) warnY = H;
+      if (warnY < 0) warnY = 0;
+      if (H - warnY < top) top = H - warnY;
+      paintOver(top, 0, H - warnY, drawWarn);
+      if (warnY == 0) { dirtyHead = dirtyList = true; saverHold = true; }
+      if (warnY == H) {
+        bool send = tempPending(out);
+        curtain = curtainTo = 0;
+        if (view != V_LIST) openView(V_LIST, 0);
+        return send;
+      }
+      return false;
+    }
+    bool in = down && y >= WB_Y - 6 && x >= 6 && x < 234, b0 = warnBtn;
+    static bool was = false;
+    if (!down) {
+      if (warnBtn) warnTouched = true;   // glowna petla wycisza, a potem znika tresc
+      warnBtn = false;
+      warnArmed = true;                  // palec, ktory byl na ekranie wczesniej, sie nie liczy
+    } else if (warnArmed && !was) warnBtn = in;
+    else if (!in) warnBtn = false;       // zjechanie palcem z klawisza = rezygnacja
+    was = down;
+    if (b0 != warnBtn) paint(WB_Y, WB_H, drawWarn);
+    return false;
   }
   if (first || cur.showStatus) {
     curtain = curtainTo = 0;
@@ -1050,6 +1131,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if (swipe && abs(x - sx) > 14 && abs(x - sx) > abs(y - sy)) list.block();     // ruch w bok niczym nie steruje
       if (swipe && abs(y - sy) > 40) swipe = false;
       bool idle = cfg.saverSec && !down && (int32_t)(now - activeAt) >= (int32_t)cfg.saverSec * 1000;
+      if (swipe && sx - x >= 50) { swipe = was = false; uiShowUpdate(true); return false; }      // gest w lewo: aktualizacja z prawej
       if (home && ((swipe && x - sx >= 50) || idle)) { saverTo = W; saverArmed = !down; saverFinger = false; swipe = false; }
     }
     was = pass;

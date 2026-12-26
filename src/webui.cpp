@@ -755,7 +755,7 @@ static void handleScreen() {
   check("Komunikaty i sygnały dźwiękowe", "snd", cfg.soundOn);
   field("Głośność (0-100)", "vol", String(cfg.volume), "min=0 max=100 required", "number");
   out("</div><div class=c><h2>Ostrzeżenie o otwarciu</h2><p class=m>Gdy brama, furtka, drzwi lub okno są otwarte dłużej niż ustawiony czas, panel pokazuje ostrzeżenie i co minutę gra sygnał, "
-      "aż do zamknięcia albo dotknięcia ekranu. Włączasz je przy <a href=/kanaly>kanale</a>.</p><div class=two><div>");
+      "aż do zamknięcia albo naciśnięcia klawisza Wycisz. Włączasz je przy <a href=/kanaly>kanale</a>.</p><div class=two><div>");
   field("Ostrzegaj po (min)", "wmin", String(cfg.warnMin), "min=1 max=120 required", "number");
   out("</div><div><label for=wsnd>Sygnał</label><div style='display:flex;gap:8px'><select id=wsnd name=wsnd>");
   static const char *const sn[] = {"gong", "piski", "syrena"};

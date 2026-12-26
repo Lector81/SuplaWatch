@@ -1,5 +1,10 @@
 # Co się zmieniło
 
+## 1.7.0
+- Strona aktualizacji wysuwa się z prawej: po naciśnięciu BOOT albo gdy przesuniesz palcem po liście w lewo. Chowa się gestem w prawo.
+- Ostrzeżenie o otwarciu wysuwa się z dołu i ma klawisz **Wycisz**. Zjeżdża w dół po jego naciśnięciu albo po zamknięciu. Dotknięcie poza klawiszem nic nie robi.
+- Poprawka: temperatura ustawiona na termostacie tuż przed naciśnięciem BOOT nie przepada.
+
 ## 1.6.0
 - Nowość: **wygaszacz z zielonym zegarem cyfrowym, datą i pogodą**. Wysuwa się z lewej po ustawionym czasie albo gestem: przesuń palcem po liście w prawo.
 - Znika w lewo po dotknięciu, komunikacie i zmianie stanu kanału (poza temperaturą). Dotknięcie wygaszacza niczym nie steruje.
