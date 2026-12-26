@@ -56,6 +56,8 @@ String suplaLinkDetail();                // opis stanu polaczenia (np. powod odr
 int suplaChannelCount();
 int suplaChannelMax();                   // limit kanalow pamietanych przez panel
 bool suplaChannelGet(int idx, SuplaChanInfo &out);
+// Pomiar dowolnego termometru widocznego dla panelu; name = nazwa kanalu (pusta, gdy panel go nie zna). false = brak odczytu
+bool suplaTemperature(uint32_t id, float &t, char *name, size_t n);
 bool suplaUsedGet(int used, SuplaUsed &out);
 uint32_t suplaTakeSent();                // bity kanalow bez czujnika, do ktorych wlasnie wyslano polecenie
 void suplaConfigChanged();               // zmieniono wybrane kanaly

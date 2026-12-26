@@ -970,11 +970,28 @@ static void drawDigits(int y, bool steady) {
     for (int k = 0; k < 2; k++) roundRect(115, y + 24 + k * 28, 10, 10, 3, C_GREEN);
 }
 static void drawClock() { drawDigits(clockY(), false); }
+// Temperatura wysrodkowana w x; znak stopnia nie przesuwa liczby
+static void drawTemp(const Mask *set, int x, int y, int t10) {
+  char t[12];
+  weatherTemp(t, sizeof(t), t10);
+  auto glyph = [&](char c) -> const Mask & { return set[c == '-' ? 10 : c == ',' ? 12 : c - '0']; };
+  int tw = set[11].w;
+  for (const char *p = t; *p; p++) tw += glyph(*p).w;
+  x -= tw / 2 - set[11].w / 4;
+  for (const char *p = t; *p; p++) { const Mask &m = glyph(*p); mask(m, x, y, C_WHITE); x += m.w; }
+  mask(set[11], x, y, C_WHITE);
+}
 static void drawSaver() {
   textC(clockY() - 18, widthOf(kFontM, cur.date.c_str()) > W - 24 ? kFontS : kFontM, C_WHITE, cur.date.c_str());
   drawClock();
   if (!cur.wxOn) return;
   const WeatherData &w = cur.wx;
+  if (cur.wxSensor) {      // czujnik SUPLA: sama temperatura i nazwa
+    if (cur.wxOk) drawTemp(kTempBig, 120, 158, w.temp10);
+    else textC(194, kFontM, C_GREY, "brak odczytu");
+    textC(246, kFontM, C_GREY, cur.city.c_str());
+    return;
+  }
   const int ix = 26, iy = 144;
   WxIcon k = weatherIcon(w.code);
   if (k == WX_CLEAR) mask(w.day ? kWxSun : kWxMoon, ix, iy, C_YELLOW);
@@ -986,14 +1003,7 @@ static void drawSaver() {
     if (k == WX_STORM) mask(kWxBolt, ix, iy, C_YELLOW);
     if (k == WX_FOG) mask(kWxFog, ix, iy, C_GREY);
   }
-  char t[8];
-  weatherTemp(t, sizeof(t), w.temp10);
-  auto glyph = [](char c) -> const Mask & { return kTempDigits[c == '-' ? 10 : c == ',' ? 12 : c - '0']; };
-  int tw = kTempDigits[11].w;
-  for (const char *p = t; *p; p++) tw += glyph(*p).w;
-  int x = 166 - tw / 2 + 6;
-  for (const char *p = t; *p; p++) { const Mask &m = glyph(*p); mask(m, x, 158, C_WHITE); x += m.w; }
-  mask(kTempDigits[11], x, 158, C_WHITE);
+  drawTemp(kTempDigits, 166, 158, w.temp10);
   if (w.range) {
     char r[32];
     snprintf(r, sizeof(r), "od %d° do %d°", w.lo, w.hi);
@@ -1003,7 +1013,7 @@ static void drawSaver() {
   textC(262, kFontM, C_GREY, cur.city.c_str());
 }
 static bool sameSaver(const UiModel &a, const UiModel &b) {
-  return a.clock == b.clock && a.date == b.date && a.city == b.city && a.wxOn == b.wxOn &&
+  return a.clock == b.clock && a.date == b.date && a.city == b.city && a.wxOn == b.wxOn && a.wxSensor == b.wxSensor && a.wxOk == b.wxOk &&
          (!a.wxOn || (a.wx.temp10 == b.wx.temp10 && a.wx.code == b.wx.code && a.wx.day == b.wx.day && a.wx.range == b.wx.range && a.wx.lo == b.wx.lo && a.wx.hi == b.wx.hi));
 }
 static void paintSaver() {

@@ -1,5 +1,8 @@
 # Co się zmieniło
 
+## 1.9.4
+- Nowość: temperatura na wygaszaczu może pochodzić z **Twojego termometru w SUPLA** zamiast z internetu. Wygaszacz pokazuje wtedy samą temperaturę dużymi cyframi i nazwę czujnika, bez ikony i opisu pogody. Wybierasz to na stronie „Ekran i dźwięk”.
+
 ## 1.9.3
 - Temperatura na wygaszaczu ma teraz jedno miejsce po przecinku, np. 5,5°. Wcześniej była zaokrąglana do pełnych stopni.
 - Pogoda odświeża się dalej także po nieudanej aktualizacji programu.

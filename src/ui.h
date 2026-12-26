@@ -38,6 +38,7 @@ struct UiModel {
   int warnCount = 0;
   // Wygaszacz: zegar (clock, date) i pogoda
   String date, city;
+  bool wxSensor = false, wxOk = false;   // temperatura z czujnika SUPLA: samo wx.temp10 i nazwa w city; wxOk = jest odczyt
   bool wxOn = false;
   WeatherData wx;
 };

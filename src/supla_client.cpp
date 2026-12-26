@@ -80,6 +80,20 @@ bool suplaChannelGet(int idx, SuplaChanInfo &out) {
   return ok;
 }
 
+bool suplaTemperature(uint32_t id, float &t, char *name, size_t n) {
+  bool ok = false;
+  name[0] = 0;
+  xSemaphoreTake(mux, portMAX_DELAY);
+  for (int i = 0; i < snapCount; i++)
+    if ((uint32_t)snap[i].id == id) {
+      snprintf(name, n, "%s", snap[i].caption[0] ? snap[i].caption : chanFuncName(snap[i].func));
+      ok = chanTemperature(snap[i], t);
+      break;
+    }
+  xSemaphoreGive(mux);
+  return ok;
+}
+
 int suplaChannelMax() { return SuplaProto::MAX_CHANNELS; }
 
 bool suplaUsedGet(int used, SuplaUsed &out) {

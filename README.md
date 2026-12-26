@@ -153,10 +153,13 @@ Wygaszacz pokazuje zielony zegar cyfrowy, datę i aktualną pogodę. Wysuwa się
 Znika po dotknięciu, przy komunikacie i przy zmianie stanu kanału. Zmiana temperatury go nie chowa.
 
 Na stronie **Ekran i dźwięk** ustaw „Wygaszacz po (s)” (0 = tylko gestem). Ten czas jest niezależny od przygaszania ekranu. Miejscowość wpisz w części
-„Pogoda na wygaszaczu”, naciśnij „Szukaj”, wybierz ją z listy i zapisz. Bez miejscowości wygaszacz pokazuje sam zegar.
+„Temperatura na wygaszaczu”, naciśnij „Szukaj”, wybierz ją z listy i zapisz. Bez miejscowości wygaszacz pokazuje sam zegar.
 
 Pogodę panel pobiera co 20 minut z [Open-Meteo.com](https://open-meteo.com) (dane na licencji CC BY 4.0, bezpłatnie do użytku niekomercyjnego). Zapytanie idzie bez
 szyfrowania i zawiera tylko położenie miejscowości zaokrąglone do około kilometra.
+
+Zamiast pogody z internetu możesz wybrać **własny termometr z SUPLA** („Skąd pobierać”). Wygaszacz pokazuje wtedy samą temperaturę i nazwę czujnika, bez ikony
+i opisu pogody, a panel nie łączy się z Open-Meteo. Gdy czujnik jest niedostępny, widać napis „brak odczytu”.
 
 ## Budzik i przypomnienia
 

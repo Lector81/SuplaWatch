@@ -732,7 +732,18 @@ static void handleScreen() {
   field("Wygaszacz po (s), 0 = tylko gestem", "savs", String(cfg.saverSec), "min=0 max=3600 required", "number");
   out("</div></div><p class=m>Pierwszy dotyk przygaszonego ekranu tylko go rozjaśnia. Wygaszacz pokazuje zegar i pogodę. Oba czasy liczą się od ostatniego dotknięcia. "
       "Wygaszacz wysuniesz też sam, przesuwając palcem po liście w prawo. Znika po dotknięciu, komunikacie i zmianie stanu kanału, ale nie przy zmianie temperatury.</p></div>"
-      "<div class=c><h2>Pogoda na wygaszaczu</h2><label for=wxq>Miejscowość</label><div style='display:flex;gap:8px'><input id=wxq autocomplete=off placeholder='np. Kraków' value=\"" + esc(cfg.wxCity) + "\"><button type=button class=g id=wxs>Szukaj</button></div>"
+      "<div class=c><h2>Temperatura na wygaszaczu</h2><label for=wxs0>Skąd pobierać</label><select id=wxs0 name=wxch>");
+  out(String("<option value=0>Internet (Open-Meteo): temperatura i pogoda</option>"));
+  bool wxFound = !cfg.wxChan;
+  for (int i = 0, n = suplaChannelCount(); i < n; i++) {
+    SuplaChanInfo c;
+    if (!suplaChannelGet(i, c) || (c.func != 40 && c.func != 45)) continue;      // termometry, takze z pomiarem wilgotnosci
+    bool sel = (uint32_t)c.id == cfg.wxChan;
+    wxFound |= sel;
+    out("<option value=" + String((long)c.id) + (sel ? " selected>" : ">") + "Czujnik: " + esc(c.caption[0] ? c.caption : chanFuncName(c.func)) + " (" + esc(c.state) + ")</option>");
+  }
+  if (!wxFound) out("<option value=" + String((unsigned long)cfg.wxChan) + " selected>Czujnik " + String((unsigned long)cfg.wxChan) + " (teraz niedostępny)</option>");
+  out("</select><p class=m id=wxs1>Wygaszacz pokaże samą temperaturę i nazwę czujnika, bez opisu pogody i ikony. Panel nie łączy się wtedy z serwisem pogody.</p><div id=wxnet><label for=wxq>Miejscowość</label><div style='display:flex;gap:8px'><input id=wxq autocomplete=off placeholder='np. Kraków' value=\"" + esc(cfg.wxCity) + "\"><button type=button class=g id=wxs>Szukaj</button></div>"
       "<div id=wxr hidden><label for=wxl>Wybierz z listy</label><select id=wxl></select></div>"
       "<input type=hidden name=wxc value=\"" + esc(cfg.wxCity) + "\"><input type=hidden name=wxla value=" + String(cfg.wxLat) + "><input type=hidden name=wxlo value=" + String(cfg.wxLon) + "><p class=m id=wxm role=status>");
   WeatherData w;
@@ -743,8 +754,8 @@ static void handleScreen() {
     out(esc(cfg.wxCity) + ", teraz: " + t + " °C, " + weatherText(w.code) + ".");
   }
   else out(*weatherError() ? "Nie udało się pobrać pogody: " + String(weatherError()) + ". Panel spróbuje ponownie." : String("Pobieram pogodę..."));
-  out("</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div>"
-      "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value;"
+  out("</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div></div>"
+      "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value,z=g('wxs0');z.onchange=function(){g('wxnet').hidden=z.value!='0';g('wxs1').hidden=z.value=='0'};z.onchange();"
       "function set(c,a,o){n('wxc').value=c;n('wxla').value=a;n('wxlo').value=o;ok=c}"
       "function pick(){var r=L[g('wxl').value];q.value=r.name;set(r.name,Math.round(r.latitude*100),Math.round(r.longitude*100));g('wxm').textContent='Wybrano: '+r.name+'. Zapisz ustawienia.'}"
       "function find(){var t=q.value.trim();if(!t){set('',0,0);g('wxr').hidden=true;g('wxm').textContent='Bez pogody. Zapisz ustawienia.';return}g('wxm').textContent='Szukam...';"
@@ -752,7 +763,7 @@ static void handleScreen() {
       "L.forEach(function(r,i){var o=document.createElement('option');o.value=i;o.textContent=[r.name,r.admin2,r.admin1,r.country].filter(Boolean).join(', ');s.appendChild(o)});g('wxr').hidden=!L.length;"
       "if(L.length)pick();else g('wxm').textContent='Nie znaleziono takiej miejscowości.'}).catch(function(){g('wxm').textContent='Nie udało się wyszukać. Sprawdź połączenie z internetem.'})}"
       "g('wxs').onclick=find;g('wxl').onchange=pick;q.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();find()}};"
-      "q.form.addEventListener('submit',function(e){var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
+      "q.form.addEventListener('submit',function(e){if(z.value!='0'){q.value=ok;return}var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
   out("<div class=c><h2>Wykres temperatury</h2><label for=cdays>Pokazywany okres</label><select id=cdays name=cdays>");
   static const int cd[] = {1, 7, 30};
   static const char *const cn[] = {"24 godziny", "7 dni", "30 dni"};
@@ -802,6 +813,7 @@ static void saveScreen() {
   cfg.wxCity = city;
   cfg.wxLat = constrain(server.arg("wxla").toInt(), -9000, 9000);
   cfg.wxLon = constrain(server.arg("wxlo").toInt(), -18000, 18000);
+  if (server.hasArg("wxch")) cfg.wxChan = strtoul(server.arg("wxch").c_str(), nullptr, 10);
   cfg.touchAct = server.hasArg("touch");
   cfg.brightness = constrain(server.arg("bright").toInt(), 10, 100);
   cfg.dimLevel = constrain(server.arg("diml").toInt(), 0, 100);

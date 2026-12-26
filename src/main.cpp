@@ -347,8 +347,18 @@ static void render() {
     localtime_r(&t, &tmv);
     m.date = String(dayName(tmv.tm_wday)) + ", " + String(tmv.tm_mday) + " " + monthName(tmv.tm_mon);
   }
-  m.wxOn = weatherGet(m.wx);
-  m.city = cfg.wxCity;
+  m.wxSensor = cfg.wxChan != 0;
+  if (m.wxSensor) {
+    float t = 0;
+    char name[48];
+    m.wxOn = true;
+    m.wxOk = suplaTemperature(cfg.wxChan, t, name, sizeof(name));
+    m.wx.temp10 = (int16_t)lroundf(constrain(t, -99.9f, 999.9f) * 10);
+    m.city = name;
+  } else {
+    m.wxOn = weatherGet(m.wx);
+    m.city = cfg.wxCity;
+  }
   m.title = "SUPLA";
   String addr = wifi ? "http://" + WiFi.localIP().toString() : String("http://192.168.4.1");
 

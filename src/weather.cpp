@@ -27,7 +27,7 @@ bool weatherGet(WeatherData &w) {
 void weatherTick() {
   static uint32_t gen = 0;
   if (gen != cfgGen) { gen = cfgGen; nextAt = millis(); }      // moze zmieniono miejscowosc
-  if (busy || !cfg.wxCity.length() || (int32_t)(millis() - nextAt) < 0 || WiFi.status() != WL_CONNECTED || !audioIdle()) return;
+  if (busy || cfg.wxChan || !cfg.wxCity.length() || (int32_t)(millis() - nextAt) < 0 || WiFi.status() != WL_CONNECTED || !audioIdle()) return;
   WeatherData w;
   static uint32_t last = 0;
   if (last && millis() - last < 60000 && weatherGet(w)) { nextAt = millis() + EVERY_MS; return; }   // zapis innych ustawien
