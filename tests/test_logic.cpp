@@ -351,7 +351,12 @@ int main() {
     CHECK(v("OK Supla przypomnij o siódmej o meczu", true, "dzisiaj o 19:00", "O meczu"));
     CHECK(v("OK Supla obudź mnie o siódmej", false, "dzisiaj o 7:00", "", alarmTime(2026, 11, 26, 60)));
     CHECK(v("OK Supla przypomnij za 5 minut o herbacie", true, "jutro o 0:03", "O herbacie", alarmTime(2026, 11, 26, 1438)));
+    for (const char *z : {"OK Supla. ustaw buzik na 12.30", "OK Supla ustaw budzi na 12:30", "OK Supla, ustaw budzik na 1230.", "OK Supla ustaw alarm na 12:30", "OK Supla zbudź mnie o 12:30", "OK Supla pobudka o 12:30", "OK Supla nastaw budzig na dwunastą trzydzieści"})
+      CHECK(v(z, false, "dzisiaj o 12:30", ""));
+    CHECK(v("OK Supla przypomni za 5 minut o zupie", true, "dzisiaj o 11:35", "O zupie") && v("OK Supla pszypomnij za 5 minut o zupie", true, "dzisiaj o 11:35", "O zupie"));
+    CHECK(v("OK Supla przypomnij za 120 minut o praniu", true, "dzisiaj o 13:30", "O praniu"));
     auto cmd = [&](const char *t) { return voiceAlarmParse(t, now); };
+    for (const char *z : {"OK Supla włącz alarm", "OK Supla wyłącz alarm", "OK Supla otwórz budynek", "OK Supla włącz światło w budce", "OK Supla odsłoń rolety", "OK Supla wciśnij guzik", "OK Supla otwórz garaż"}) CHECK(cmd(z).cmd == VA_NONE);
     CHECK(cmd("OK Supla otwórz bramę").cmd == VA_NONE && cmd("").cmd == VA_NONE && cmd("OK Supla, włącz światło").cmd == VA_NONE);
     CHECK(cmd("OK Supla obudź mnie jutro rano").cmd == VA_NO_TIME && cmd("OK Supla przypomnij mi o praniu").cmd == VA_NO_TIME && cmd("OK Supla. obudź mnie. przypomnij mi").cmd == VA_NO_TIME);
     CHECK(cmd("OK Supla obudź mnie dzisiaj o siódmej").cmd == VA_PAST);

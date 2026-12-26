@@ -24,6 +24,23 @@ string fold(const string &w) {
 bool starts(const string &s, const char *p) { return s.compare(0, strlen(p), p) == 0; }
 template <typename... A> bool any(const string &s, A... a) { for (const char *p : {a...}) if (s == p) return true; return false; }
 
+// Najwyzej jedna litera roznicy: rozpoznawanie mowy zapisuje czasem "buzik" zamiast "budzik"
+bool near1(const string &a, const char *b) {
+  size_t n = a.size(), m = strlen(b), i = 0;
+  if (n > m + 1 || m > n + 1) return false;
+  while (i < n && i < m && a[i] == b[i]) i++;
+  size_t x = i + (n >= m), y = i + (m >= n);
+  while (x < n && y < m && a[x] == b[y]) x++, y++;
+  return x >= n && y >= m;
+}
+// 0 = nie, 1 = budzik, 2 = przypomnienie. "Alarm" tylko po "ustaw", bo moze to byc tez kanal SUPLA.
+int triggerWord(const string &s, const string &prev) {
+  if (starts(s, "przypomn") || starts(s, "przypomin") || near1(s, "przypomnij") || near1(s, "przypomnienie")) return 2;
+  if (starts(s, "obudz") || starts(s, "zbudz") || starts(s, "budzik") || starts(s, "pobudk")) return 1;
+  for (const char *w : {"budzik", "budziki", "budzika", "obudz"}) if (near1(s, w)) return 1;
+  return starts(s, "alarm") && (starts(prev, "ustaw") || starts(prev, "nastaw")) ? 1 : 0;
+}
+
 struct P {
   std::vector<Word> w;
   std::vector<Tok> t;
@@ -110,6 +127,9 @@ struct P {
       if (!prep && !(two && colon) && !(alarm && daypart(k + 1) >= 0)) return r;
       r.min = h * 60 + m;
       k += two ? 2 : 1;
+    } else if (isNum(k) && prep && t[k].v >= 100 && t[k].v < 2400 && t[k].v % 100 < 60 && t[k].s.size() <= 4) {   // "na 1230"
+      r.min = t[k].v / 100 * 60 + t[k].v % 100;
+      k++;
     } else if ((c = hourWord(k, h)) && (prep || alarm || daypart(k + c) >= 0)) {
       k += c;
       m = 0;
@@ -212,9 +232,8 @@ VoiceAlarm voiceAlarmParse(const char *text, time_t now) {
   Alarm &a = r.a;
   int tr = -1;
   for (int i = 0; i < p.n && tr < 0; i++) {
-    const string &s = p.at(i);
-    if (starts(s, "przypomn") || starts(s, "przypomin")) { tr = i; a.reminder = true; }
-    else if (starts(s, "obudz") || starts(s, "budzik")) tr = i;
+    int k = triggerWord(p.at(i), p.at(i - 1));
+    if (k) { tr = i; a.reminder = k == 2; }
   }
   if (tr < 0) return r;
   a.on = true;

@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.9.1
+- Głosowe ustawianie budzika działa także wtedy, gdy rozpoznawanie mowy przekręci jedną literę, np. „buzik” zamiast „budzik”.
+- Rozumie też „zbudź mnie”, „pobudka”, „ustaw alarm na…” i godzinę zapisaną bez kropki („1230”).
+
 ## 1.9.0
 - Nowość: **budzik i przypomnienia ustawiane głosem**, np. „OK Supla, obudź mnie jutro o siódmej” albo „OK Supla, przypomnij za 20 minut o piekarniku”.
 - Panel powtarza na ekranie i głosem, co zrozumiał. „OK Supla, wyłącz budzik” wyłącza najbliższy.
