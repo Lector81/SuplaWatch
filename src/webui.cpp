@@ -809,7 +809,7 @@ static void saveScreen() {
 static void handleSound() {
   if (!authOK()) return;
   if (server.arg("c") == "tts") {
-    audioSay("Synteza mowy działa. Tak będą brzmiały komunikaty panelu.");
+    audioSayNow("Synteza mowy działa. Tak będą brzmiały komunikaty panelu.");
     redirect("/glos");
     return;
   }

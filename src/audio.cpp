@@ -224,30 +224,42 @@ bool audioSdReady() { return mountSd(); }
 static void waitVoiceMemory() { for (int i = 0; i < 400 && voiceHoldsMemory(); i++) delay(20); }
 
 static uint32_t ttsRetryAt = 0;   // po bledzie uslugi nie probuj od nowa przy kazdym komunikacie
-static bool ensureSpeech(const char *text) {
+// now = zdanie, na ktore czeka uzytkownik (proba glosu, potwierdzenie budzika): bez przerwy po wczesniejszym bledzie
+static bool ensureSpeech(const char *text, bool now) {
   static uint32_t gen = 0;
   if (gen != cfgGen) { gen = cfgGen; ttsRetryAt = 0; }   // po zmianie klucza sprobuj od razu
   if (!ttsReady()) return false;
   if (ttsCached(text)) return true;
-  if (ttsRetryAt && (int32_t)(ttsRetryAt - millis()) > 0) return false;
+  if (!now && ttsRetryAt && (int32_t)(ttsRetryAt - millis()) > 0) {
+    logf("tts: przerwa po bledzie, jeszcze %ld s", (long)(int32_t)(ttsRetryAt - millis()) / 1000);
+    return false;
+  }
   ttsRetryAt = 0;
   playing = true;
   waitVoiceMemory();
   String err;
+  uint32_t t0 = millis();
   bool ok = ttsFetch(text, err);
+  bool refused = err.indexOf("(401)") >= 0 || err.indexOf("(429)") >= 0 || err.startsWith("odpowiedz 4");   // powtorka nic nie da
+  if (!ok && !refused && millis() - t0 < 8000) {      // chwilowy blad sieci: jeszcze jedna proba
+    logf("tts: %s - ponawiam", err.c_str());
+    delay(700);
+    err = "";
+    ok = ttsFetch(text, err);
+  }
   if (!ok) {
     logf("tts: %s", err.c_str());
     xSemaphoreTake(statMux, portMAX_DELAY);
     lastError = "synteza mowy: " + err;
     xSemaphoreGive(statMux);
-    ttsRetryAt = (millis() + 60000) | 1;
+    ttsRetryAt = (millis() + (refused ? 60000 : 15000)) | 1;
   }
   return ok;
 }
 
 static void playSpeech(const Req &r) {
   size_t size = 0;
-  ensureSpeech(r.text);
+  ensureSpeech(r.text, r.kind == 'S' && r.name[0] == 'n');
   playing = true;
   waitVoiceMemory();
   uint8_t *b = ttsReady() ? ttsLoad(r.text, size) : nullptr;   // moze byc na drugim nosniku, nawet gdy pobranie sie nie udalo
@@ -336,7 +348,7 @@ static void audioTask(void *) {
         waitVoiceMemory();
         updaterRun(r.text[0] == 'i');
         playing = false;
-      } else if (r.kind == 'P') { ensureSpeech(r.text); playing = false; }
+      } else if (r.kind == 'P') { ensureSpeech(r.text, false); playing = false; }
       else if (r.name[0] == '~') {  // sygnal dzwiekowy: "~1200" = ton 1200 Hz
         playBeep(atoi(r.name + 1));
       } else if (r.name[0] == '!') {  // polecenie: ponowne montowanie karty
@@ -371,14 +383,16 @@ void audioRemount() {
   xQueueSend(q, &r, 0);
 }
 
-static void speech(char kind, const char *text) {
+static void speech(char kind, const char *text, bool now = false) {
   if (!q || !cfg.soundOn || !text[0]) return;
   Req r = {};
   r.kind = kind;
+  if (now) r.name[0] = 'n';
   snprintf(r.text, sizeof(r.text), "%s", text);
   if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam: %s", text);
 }
 void audioSay(const char *text) { speech('S', text); }
+void audioSayNow(const char *text) { speech('S', text, true); }
 static void warnReq(char kind, const char *text, int volume) {
   if (!q || (!cfg.soundOn && !volume)) return;
   Req r = {};

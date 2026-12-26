@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.9.2
+- Mówione potwierdzenie budzika i próba głosu działają także zaraz po chwilowym błędzie syntezy mowy. Wcześniej panel milczał wtedy przez minutę.
+- Po chwilowym błędzie sieci panel od razu pobiera zdanie jeszcze raz, a powód milczenia zapisuje w dzienniku.
+
 ## 1.9.1
 - Głosowe ustawianie budzika działa także wtedy, gdy rozpoznawanie mowy przekręci jedną literę, np. „buzik” zamiast „budzik”.
 - Rozumie też „zbudź mnie”, „pobudka”, „ustaw alarm na…” i godzinę zapisaną bez kropki („1230”).

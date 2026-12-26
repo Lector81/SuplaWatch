@@ -78,7 +78,8 @@ static void applyVoice(const VoiceAlarm &v, time_t now) {
   uiWake();
   uiToast(show);
   audioBeep(say[0] ? 1200 : 400);
-  if (say[0] && ttsReady()) audioSay(say);
+  if (say[0] && ttsReady()) audioSayNow(say);
+  else if (say[0]) logf("glos: bez mowionego potwierdzenia - synteza mowy nie jest ustawiona");
   if (v.cmd == VA_SET && say[0] && ttsReady()) {   // tresc przypomnienia pobrana na zapas
     alarmSpeech(a, say, sizeof(say));
     if (say[0]) audioPrepare(say);

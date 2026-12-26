@@ -5,6 +5,7 @@
 void audioPreInit();                    // wywolac PRZED uiBegin(): karta SD i wyswietlacz dziela magistrale SPI
 void audioBegin();                      // montuje karte SD i uruchamia zadanie odtwarzania
 void audioSay(const char *text);        // zdanie z syntezy mowy (kolejkowane, nie blokuje)
+void audioSayNow(const char *text);     // jak wyzej, ale probuje takze tuz po bledzie uslugi (uzytkownik czeka na odpowiedz)
 void audioPrepare(const char *text);    // pobiera zdanie na zapas, nic nie odtwarza
 bool audioSdReady();                    // karta SD zamontowana (w razie potrzeby montuje); tylko z zadania dzwieku
 bool audioHistory(uint32_t channelId, int days);   // pobranie historii temperatury w tym samym zadaniu (jedno TLS naraz)
