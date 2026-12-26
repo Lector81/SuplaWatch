@@ -737,7 +737,11 @@ static void handleScreen() {
       "<input type=hidden name=wxc value=\"" + esc(cfg.wxCity) + "\"><input type=hidden name=wxla value=" + String(cfg.wxLat) + "><input type=hidden name=wxlo value=" + String(cfg.wxLon) + "><p class=m id=wxm role=status>");
   WeatherData w;
   if (!cfg.wxCity.length()) out("Wpisz nazwę i naciśnij Szukaj. Puste pole = wygaszacz bez pogody.");
-  else if (weatherGet(w)) out(esc(cfg.wxCity) + ", teraz: " + String(w.temp) + " °C, " + weatherText(w.code) + ".");
+  else if (weatherGet(w)) {
+    char t[12];
+    weatherTemp(t, sizeof(t), w.temp10);
+    out(esc(cfg.wxCity) + ", teraz: " + t + " °C, " + weatherText(w.code) + ".");
+  }
   else out(*weatherError() ? "Nie udało się pobrać pogody: " + String(weatherError()) + ". Panel spróbuje ponownie." : String("Pobieram pogodę..."));
   out("</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div>"
       "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value;"

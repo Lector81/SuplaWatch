@@ -369,9 +369,11 @@ int main() {
     const char *j = "{\"latitude\":52.23,\"elevation\":113.0,\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"temperature_2m\":\"°C\",\"weather_code\":\"wmo code\",\"is_day\":\"\"},\"current\":{\"time\":\"2026-12-26T10:30\",\"interval\":900,\"temperature_2m\":-4.6,\"weather_code\":3,\"is_day\":0},"
                     "\"daily_units\":{\"time\":\"iso8601\",\"temperature_2m_max\":\"°C\",\"temperature_2m_min\":\"°C\"},\"daily\":{\"time\":[\"2026-12-26\"],\"temperature_2m_max\":[5.2],\"temperature_2m_min\":[-0.6]}}";
     WeatherData w;
-    CHECK(weatherParse(j, w) && w.temp == -5 && w.code == 3 && !w.day && w.range && w.lo == -1 && w.hi == 5);
+    CHECK(weatherParse(j, w) && w.temp10 == -46 && w.code == 3 && !w.day && w.range && w.lo == -1 && w.hi == 5);
     CHECK(!weatherParse("{\"error\":true,\"reason\":\"x\"}", w) && !weatherParse("", w) && !weatherParse("{\"current\":{\"temperature_2m\":null,\"weather_code\":3}}", w));
     CHECK(weatherParse("{\"current\":{\"temperature_2m\":1.0,\"weather_code\":95}}", w) && !w.range && w.day);
+    { char t[12]; auto is = [&](int v, const char *e) { weatherTemp(t, sizeof(t), v); return !strcmp(t, e); };
+      CHECK(is(55, "5,5") && is(50, "5,0") && is(-4, "-0,4") && is(0, "0,0") && is(-125, "-12,5") && is(301, "30,1")); }
     CHECK(weatherIcon(0) == WX_CLEAR && weatherIcon(2) == WX_PARTLY && weatherIcon(48) == WX_FOG && weatherIcon(66) == WX_RAIN && weatherIcon(75) == WX_SNOW && weatherIcon(82) == WX_RAIN && weatherIcon(86) == WX_SNOW && weatherIcon(99) == WX_STORM);
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);

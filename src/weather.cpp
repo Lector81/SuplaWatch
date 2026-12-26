@@ -36,6 +36,11 @@ void weatherTick() {
   if (!audioWeather()) { busy = false; nextAt = millis() + 5000; }
 }
 
+void weatherSkipped() {
+  nextAt = millis() + RETRY_MS;
+  busy = false;
+}
+
 struct Body { char s[1200]; int n; };
 static bool onBody(const uint8_t *d, int n, void *ctx) {
   Body *b = (Body *)ctx;
@@ -81,7 +86,9 @@ void weatherFetch() {
     dataLat = lat;
     dataLon = lon;
     portEXIT_CRITICAL(&mux);
-    logf("pogoda: %d st. C, kod %d", w.temp, w.code);
+    char t[12];
+    weatherTemp(t, sizeof(t), w.temp10);
+    logf("pogoda: %s st. C, kod %d", t, w.code);
   } else logf("pogoda: %s (HTTP %d)", err, h.status);
   lastErr = err;
   nextAt = millis() + (*err ? RETRY_MS : EVERY_MS);

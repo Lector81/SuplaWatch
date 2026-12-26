@@ -2,11 +2,13 @@
 // Pogoda: odczyt odpowiedzi Open-Meteo i nazwy pogody. Bez zaleznosci od Arduino (tests/test_logic.cpp).
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 struct WeatherData {
-  int16_t temp = 0, lo = 0, hi = 0;    // stopnie
+  int16_t temp10 = 0;                  // dziesiate czesci stopnia
+  int16_t lo = 0, hi = 0;              // stopnie
   uint8_t code = 0;                    // kod WMO
   bool day = true, range = false;      // range: znane lo i hi
 };
@@ -29,12 +31,17 @@ inline bool weatherParse(const char *json, WeatherData &w) {
   float t, c, d = 1, lo, hi;
   if (!weatherNumber(json, "\"current\":", "\"temperature_2m\"", t) || !weatherNumber(json, "\"current\":", "\"weather_code\"", c) || c < 0) return false;
   weatherNumber(json, "\"current\":", "\"is_day\"", d);
-  w.temp = (int16_t)lroundf(t);
+  w.temp10 = (int16_t)lroundf(t * 10);
   w.code = (uint8_t)c;
   w.day = d != 0;
   w.range = weatherNumber(json, "\"daily\":", "\"temperature_2m_min\"", lo) && weatherNumber(json, "\"daily\":", "\"temperature_2m_max\"", hi);
   if (w.range) { w.lo = (int16_t)lroundf(lo); w.hi = (int16_t)lroundf(hi); }
   return true;
+}
+
+// 55 -> "5,5", -4 -> "-0,4"
+inline void weatherTemp(char *out, size_t n, int t10) {
+  snprintf(out, n, "%s%d,%d", t10 < 0 ? "-" : "", abs(t10) / 10, abs(t10) % 10);
 }
 
 enum WxIcon : uint8_t { WX_CLEAR, WX_PARTLY, WX_CLOUD, WX_FOG, WX_RAIN, WX_SNOW, WX_STORM };

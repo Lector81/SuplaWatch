@@ -987,11 +987,12 @@ static void drawSaver() {
     if (k == WX_FOG) mask(kWxFog, ix, iy, C_GREY);
   }
   char t[8];
-  snprintf(t, sizeof(t), "%d", w.temp);
+  weatherTemp(t, sizeof(t), w.temp10);
+  auto glyph = [](char c) -> const Mask & { return kTempDigits[c == '-' ? 10 : c == ',' ? 12 : c - '0']; };
   int tw = kTempDigits[11].w;
-  for (const char *p = t; *p; p++) tw += kTempDigits[*p == '-' ? 10 : *p - '0'].w;
+  for (const char *p = t; *p; p++) tw += glyph(*p).w;
   int x = 166 - tw / 2 + 6;
-  for (const char *p = t; *p; p++) { const Mask &m = kTempDigits[*p == '-' ? 10 : *p - '0']; mask(m, x, 158, C_WHITE); x += m.w; }
+  for (const char *p = t; *p; p++) { const Mask &m = glyph(*p); mask(m, x, 158, C_WHITE); x += m.w; }
   mask(kTempDigits[11], x, 158, C_WHITE);
   if (w.range) {
     char r[32];
@@ -1003,7 +1004,7 @@ static void drawSaver() {
 }
 static bool sameSaver(const UiModel &a, const UiModel &b) {
   return a.clock == b.clock && a.date == b.date && a.city == b.city && a.wxOn == b.wxOn &&
-         (!a.wxOn || (a.wx.temp == b.wx.temp && a.wx.code == b.wx.code && a.wx.day == b.wx.day && a.wx.range == b.wx.range && a.wx.lo == b.wx.lo && a.wx.hi == b.wx.hi));
+         (!a.wxOn || (a.wx.temp10 == b.wx.temp10 && a.wx.code == b.wx.code && a.wx.day == b.wx.day && a.wx.range == b.wx.range && a.wx.lo == b.wx.lo && a.wx.hi == b.wx.hi));
 }
 static void paintSaver() {
   for (int s = 0; s < H;) {

@@ -332,7 +332,10 @@ static void audioTask(void *) {
   Req r;
   for (;;) {
     if (xQueueReceive(q, &r, portMAX_DELAY) == pdTRUE) {
-      if (otaActive()) continue;      // w trakcie aktualizacji nic nie pobieramy i nie odtwarzamy
+      if (otaActive()) {              // w trakcie aktualizacji nic nie pobieramy i nie odtwarzamy
+        if (r.kind == 'M') weatherSkipped();
+        continue;
+      }
       reqVol = r.vol;
       if (r.kind == 'S' || (r.kind == 'W' && warnValid(r))) playSpeech(r);
       else if (r.kind == 'W') continue;

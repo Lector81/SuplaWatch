@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.9.3
+- Temperatura na wygaszaczu ma teraz jedno miejsce po przecinku, np. 5,5°. Wcześniej była zaokrąglana do pełnych stopni.
+- Pogoda odświeża się dalej także po nieudanej aktualizacji programu.
+
 ## 1.9.2
 - Mówione potwierdzenie budzika i próba głosu działają także zaraz po chwilowym błędzie syntezy mowy. Wcześniej panel milczał wtedy przez minutę.
 - Po chwilowym błędzie sieci panel od razu pobiera zdanie jeszcze raz, a powód milczenia zapisuje w dzienniku.
