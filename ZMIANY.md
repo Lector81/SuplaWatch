@@ -1,5 +1,11 @@
 # Co się zmieniło
 
+## 1.10.0
+- Nowość: **zapytaj o pogodę głosem**. „OK Supla, jaka jest pogoda?” – panel odpowie np. „W Poznaniu jest pochmurno i jest 5,2 stopnia Celsjusza.” „OK Supla, jaka będzie jutro pogoda?” – „Jutro w Poznaniu będzie pochmurno, od 2 do 7 stopni Celsjusza.” Działa też „pojutrze” i dni tygodnia.
+- Panel sam odmienia nazwę miejscowości. Na stronie „Ekran i dźwięk” możesz ją poprawić.
+- Gdy na wygaszaczu masz własny czujnik, w odpowiedzi usłyszysz jego odczyt.
+- Dłuższe komunikaty odtwarzają się także wtedy, gdy brakuje wolnej pamięci.
+
 ## 1.9.5
 - Zapis na stronach „Ekran i dźwięk” i „Głos” nie wybudza już ekranu i nie chowa wygaszacza. Nowa temperatura pojawia się na nim od razu.
 - Ekran rozjaśnia się tylko po zmianie jasności, a do listy wraca po zapisie kanałów albo zmianie sterowania dotykiem.

@@ -31,7 +31,7 @@ static SemaphoreHandle_t statMux = nullptr;
 static String lastPlayed = "-";
 static String lastError = "";
 
-struct Req { char kind; uint8_t vol; char name[48]; char text[136]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
+struct Req { char kind; uint8_t vol; char name[48]; char text[200]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
 
 static bool mountSd();
 
@@ -210,10 +210,21 @@ bool audioReadMic16k(int16_t *mono512) {
 // Prawda w trakcie odtwarzania komunikatu i krotko po nim (mikrofon slyszy wtedy glosnik)
 bool audioBusy() { return playing || millis() < quietUntilMs; }
 
-static long decodeAndPlay(const uint8_t *data, size_t size, bool &started) {
+static int readFile(uint8_t *out, int max, void *f) { return ((File *)f)->read(out, max); }
+
+// Male nagranie wczytujemy do pamieci, duze (albo gdy pamieci brakuje) czytamy porcjami w trakcie odtwarzania
+static long decodeAndPlay(File &f, bool &started) {
   PlayCtx ctx = {false};
   Mp3Sink sink = {onFormat, onPcm, &ctx};
-  long samples = mp3DecodeBuffer(data, size, sink);
+  size_t size = f.size();
+  uint8_t *b = size <= 40 * 1024 ? (uint8_t *)malloc(size) : nullptr;
+  long samples = -1;
+  if (b && f.read(b, size) == size) samples = mp3DecodeBuffer(b, size, sink);
+  else {
+    f.seek(0);
+    samples = mp3DecodeStream(readFile, &f, sink);
+  }
+  free(b);
   started = ctx.started;
   return samples;
 }
@@ -258,19 +269,19 @@ static bool ensureSpeech(const char *text, bool now) {
 }
 
 static void playSpeech(const Req &r) {
-  size_t size = 0;
   ensureSpeech(r.text, r.kind == 'S' && r.name[0] == 'n');
   playing = true;
   waitVoiceMemory();
-  uint8_t *b = ttsReady() ? ttsLoad(r.text, size) : nullptr;   // moze byc na drugim nosniku, nawet gdy pobranie sie nie udalo
-  if (!b) {
+  File f = ttsReady() ? ttsOpen(r.text) : File();              // moze byc na drugim nosniku, nawet gdy pobranie sie nie udalo
+  if (!f) {
     playing = false;
     logf("audio: nie powiedziano: %s", r.text);
     return;
   }
   bool started = false;
-  long samples = decodeAndPlay(b, size, started);
-  free(b);
+  long samples = decodeAndPlay(f, started);
+  f.close();
+  if (r.kind == 'S' && r.name[1] == 'x') ttsForget(r.text);
   if (started) {
     writeSilence(250);
     digitalWrite(PA_CTRL, LOW);
@@ -386,16 +397,18 @@ void audioRemount() {
   xQueueSend(q, &r, 0);
 }
 
-static void speech(char kind, const char *text, bool now = false) {
+static void speech(char kind, const char *text, bool now = false, bool once = false) {
   if (!q || !cfg.soundOn || !text[0]) return;
   Req r = {};
   r.kind = kind;
   if (now) r.name[0] = 'n';
+  if (once) r.name[1] = 'x';
   snprintf(r.text, sizeof(r.text), "%s", text);
   if (xQueueSend(q, &r, 0) != pdTRUE) logf("audio: kolejka pelna, pomijam: %s", text);
 }
 void audioSay(const char *text) { speech('S', text); }
 void audioSayNow(const char *text) { speech('S', text, true); }
+void audioSayOnce(const char *text) { speech('S', text, true, true); }
 static void warnReq(char kind, const char *text, int volume) {
   if (!q || (!cfg.soundOn && !volume)) return;
   Req r = {};

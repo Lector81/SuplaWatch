@@ -127,5 +127,7 @@ String voicePrompt(int maxBytes) {
   add("Ustaw budzik");
   add("Obudź mnie");
   add("Przypomnij mi");
+  add("Jaka jest pogoda");
+  add("Jaka będzie jutro pogoda");
   return p;
 }

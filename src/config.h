@@ -48,6 +48,7 @@ struct Config {
   uint16_t saverSec = 0;    // po tylu sekundach bez dotyku wysuwa sie wygaszacz z zegarem (0 = tylko gestem)
   String wxCity;            // miejscowosc do pogody (puste = bez pogody) i jej polozenie w setnych stopnia
   int16_t wxLat = 0, wxLon = 0;
+  String wxIn;              // miejscowosc w zdaniu, np. "w Poznaniu"; puste = panel odmienia sam (weather_say.h)
   uint32_t wxChan = 0;      // termometr SUPLA zamiast pogody z internetu, 0 = Open-Meteo
   uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
   bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia

@@ -13,6 +13,8 @@ struct WeatherData {
   bool day = true, range = false;      // range: znane lo i hi
 };
 
+struct WeatherDay { int32_t ymd; int16_t lo, hi; uint8_t code; };      // ymd: 20261228
+
 // Odpowiedz ma tez czesci "current_units" i "daily_units" z tymi samymi nazwami pol, dlatego szukamy wewnatrz wlasciwej czesci.
 inline bool weatherNumber(const char *json, const char *part, const char *key, float &out) {
   const char *p = strstr(json, part);
@@ -37,6 +39,35 @@ inline bool weatherParse(const char *json, WeatherData &w) {
   w.range = weatherNumber(json, "\"daily\":", "\"temperature_2m_min\"", lo) && weatherNumber(json, "\"daily\":", "\"temperature_2m_max\"", hi);
   if (w.range) { w.lo = (int16_t)lroundf(lo); w.hi = (int16_t)lroundf(hi); }
   return true;
+}
+
+// Element nr idx listy liczb z czesci "daily"
+inline bool weatherListNumber(const char *json, const char *key, int idx, float &out) {
+  const char *p = strstr(json, "\"daily\":");
+  if (!p || !(p = strstr(p, key)) || !(p = strchr(p, '['))) return false;
+  const char *end = strchr(p, ']');
+  for (p++; idx > 0 && p && (p = strchr(p, ',')); idx--) p++;
+  if (!p || !end || p >= end) return false;
+  char *e;
+  out = strtof(p, &e);
+  return e != p && out > -100 && out < 100;
+}
+
+// Prognoza na kolejne dni; zwraca ich liczbe
+inline int weatherDays(const char *json, WeatherDay *d, int max) {
+  const char *p = strstr(json, "\"daily\":");
+  if (!p || !(p = strstr(p, "\"time\""))) return 0;
+  const char *end = strchr(p, ']');
+  int n = 0;
+  for (int i = 0; i < max; i++) {
+    int y, m, day;
+    float lo, hi, c;
+    if (!(p = strstr(p, "\"20")) || (end && p > end) || sscanf(p, "\"%4d-%2d-%2d", &y, &m, &day) != 3) break;
+    p++;
+    if (!weatherListNumber(json, "\"temperature_2m_min\"", i, lo) || !weatherListNumber(json, "\"temperature_2m_max\"", i, hi) || !weatherListNumber(json, "\"weather_code\"", i, c) || c < 0) continue;
+    d[n++] = {(int32_t)(y * 10000 + m * 100 + day), (int16_t)lroundf(lo), (int16_t)lroundf(hi), (uint8_t)c};
+  }
+  return n;
 }
 
 // 55 -> "5,5", -4 -> "-0,4"

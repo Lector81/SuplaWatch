@@ -10,7 +10,7 @@
 #include <LittleFS.h>
 #include <SD.h>
 
-static const size_t MAX_MP3 = 96 * 1024;
+static const size_t MAX_MP3 = 160 * 1024;      // ok. 13 s
 
 bool ttsReady() {
   CfgLock lock;
@@ -37,20 +37,23 @@ bool ttsCached(const char *text) {
   return storageReady() && LittleFS.exists(pathOf(text, false));
 }
 
-static uint8_t *loadFrom(fs::FS &fs, const String &path, size_t &size) {
-  if (!fs.exists(path)) return nullptr;
+static File openFrom(fs::FS &fs, const String &path) {
+  if (!fs.exists(path)) return File();
   File f = fs.open(path, "r");
-  size = f ? f.size() : 0;
-  if (!size || size > MAX_MP3) return nullptr;
-  uint8_t *b = (uint8_t *)malloc(size);
-  if (b && f.read(b, size) != size) { free(b); b = nullptr; }
-  return b;
+  return f && f.size() && f.size() <= MAX_MP3 ? f : File();
 }
 
-uint8_t *ttsLoad(const char *text, size_t &size) {
-  uint8_t *b = useSd() ? loadFrom(SD, pathOf(text, true), size) : nullptr;
-  if (!b && storageReady()) b = loadFrom(LittleFS, pathOf(text, false), size);   // nagranie sprzed zmiany miejsca zapisu
-  return b;
+File ttsOpen(const char *text) {
+  File f = useSd() ? openFrom(SD, pathOf(text, true)) : File();
+  if (!f && storageReady()) f = openFrom(LittleFS, pathOf(text, false));   // nagranie sprzed zmiany miejsca zapisu
+  return f;
+}
+
+void ttsForget(const char *text) {
+  String p = pathOf(text, true);
+  if (useSd() && SD.exists(p)) SD.remove(p);
+  p = pathOf(text, false);
+  if (storageReady() && LittleFS.exists(p)) LittleFS.remove(p);
 }
 
 static void makeRoom() {   // tylko pamiec urzadzenia (karty nigdy nie czyscimy); historia temperatury zostaje

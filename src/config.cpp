@@ -67,6 +67,7 @@ void configLoad() {
   cfg.wxLat = (int16_t)prefs.getInt("wxla", 0);
   cfg.wxLon = (int16_t)prefs.getInt("wxlo", 0);
   cfg.wxChan = prefs.getUInt("wxch", 0);
+  cfg.wxIn = prefs.getString("wxin", "");
   cfg.chartDays = prefs.getUChar("cdays", 7);
   if (cfg.chartDays != 1 && cfg.chartDays != 30) cfg.chartDays = 7;
   cfg.warnMin = constrain((int)prefs.getUChar("wmin", 10), 1, 120);
@@ -165,6 +166,7 @@ void configSave() {
   prefs.putInt("wxla", cfg.wxLat);
   prefs.putInt("wxlo", cfg.wxLon);
   prefs.putUInt("wxch", cfg.wxChan);
+  prefs.putString("wxin", cfg.wxIn);
   prefs.putUChar("wmin", cfg.warnMin);
   prefs.putUChar("wsnd", cfg.warnSound);
   prefs.putBool("wq", cfg.warnQuiet);

@@ -442,6 +442,11 @@ void loop() {
   prepareSpeech();
   historyTick();
   weatherTick();
+  String wxSay, wxNote;
+  if (weatherAnswer(wxSay, wxNote)) {
+    setNotice(wxNote);
+    if (wxSay.length() && ttsReady()) audioSayOnce(wxSay.c_str());
+  }
   otaConfirmTick();
 
   static uint32_t lastUi = 0;

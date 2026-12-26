@@ -7,27 +7,42 @@
 extern "C" void *helix_malloc(int size) { return malloc(size); }
 extern "C" void helix_free(void *ptr) { free(ptr); }
 
-long mp3DecodeBuffer(const uint8_t *data, size_t size, const Mp3Sink &sink) {
+static const int WINDOW = 4096;
+
+long mp3DecodeStream(int (*read)(uint8_t *out, int max, void *src), void *src, const Mp3Sink &sink) {
   HMP3Decoder dec = MP3InitDecoder();
   if (!dec) return -1;
   // bufor wyjsciowy Helix: do 2 kanalow x 1152 probki
   short *pcm = (short *)malloc(2 * 1152 * sizeof(short));
   short *mono = (short *)malloc(1152 * sizeof(short));
-  if (!pcm || !mono) {
-    free(pcm); free(mono); MP3FreeDecoder(dec);
+  uint8_t *win = (uint8_t *)malloc(WINDOW);      // okno danych; najdluzsza ramka MP3 ma 1441 bajtow
+  if (!pcm || !mono || !win) {
+    free(pcm); free(mono); free(win); MP3FreeDecoder(dec);
     return -1;
   }
 
-  unsigned char *p = (unsigned char *)data;
-  int left = (int)size;
+  unsigned char *p = win;
+  int left = 0;
+  bool eof = false;
+  auto fill = [&]() {
+    if (eof || left >= WINDOW / 2) return;
+    memmove(win, p, left);
+    p = win;
+    while (!eof && left < WINDOW) {
+      int n = read(win + left, WINDOW - left, src);
+      if (n <= 0) eof = true; else left += n;
+    }
+  };
+  fill();
 
   // pomin naglowek ID3v2 (tagi z nazwa/autorem), jesli jest
   if (left >= 10 && p[0] == 'I' && p[1] == 'D' && p[2] == '3') {
-    int tag = ((p[6] & 0x7F) << 21) | ((p[7] & 0x7F) << 14) | ((p[8] & 0x7F) << 7) | (p[9] & 0x7F);
-    tag += 10;
-    if (tag > left) tag = left;
-    p += tag;
-    left -= tag;
+    int tag = 10 + (((p[6] & 0x7F) << 21) | ((p[7] & 0x7F) << 14) | ((p[8] & 0x7F) << 7) | (p[9] & 0x7F));
+    while (tag > 0 && left > 0) {
+      int n = tag < left ? tag : left;
+      p += n; left -= n; tag -= n;
+      fill();
+    }
   }
 
   long total = 0;
@@ -35,10 +50,17 @@ long mp3DecodeBuffer(const uint8_t *data, size_t size, const Mp3Sink &sink) {
   int badFrames = 0;
 
   while (left > 0 && !aborted) {
+    fill();
     int off = MP3FindSyncWord(p, left);
-    if (off < 0) break;
+    if (off < 0) {
+      if (eof) break;
+      p += left - 1;      // ostatni bajt moze byc poczatkiem naglowka ramki
+      left = 1;
+      continue;
+    }
     p += off;
     left -= off;
+    fill();
 
     int leftBefore = left;
     int err = MP3Decode(dec, &p, &left, pcm, 0);
@@ -74,6 +96,21 @@ long mp3DecodeBuffer(const uint8_t *data, size_t size, const Mp3Sink &sink) {
 
   free(pcm);
   free(mono);
+  free(win);
   MP3FreeDecoder(dec);
   return formatSent ? total : -1;
+}
+
+struct MemSrc { const uint8_t *p; size_t left; };
+static int readMem(uint8_t *out, int max, void *c) {
+  MemSrc *m = (MemSrc *)c;
+  int n = m->left < (size_t)max ? (int)m->left : max;
+  memcpy(out, m->p, n);
+  m->p += n;
+  m->left -= n;
+  return n;
+}
+long mp3DecodeBuffer(const uint8_t *data, size_t size, const Mp3Sink &sink) {
+  MemSrc m = {data, size};
+  return mp3DecodeStream(readMem, &m, sink);
 }

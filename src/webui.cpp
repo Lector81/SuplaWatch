@@ -8,6 +8,7 @@
 #include "tts.h"
 #include "voice.h"
 #include "weather.h"
+#include "weather_say.h"
 #include "ota.h"
 #include "webauth.h"
 #include <esp_random.h>
@@ -638,7 +639,7 @@ static void handleVoice() {
   check("Tryb testowy: rozpoznaje komendy i pokazuje je na ekranie, ale niczym nie steruje", "vtest", cfg.voiceTest);
   field("Słowo wywoławcze", "vwake", cfg.voiceWake, "maxlength=40 placeholder='np. OK Supla'");
   out("<p class=m>Mów: słowo wywoławcze i komenda, np. &bdquo;OK Supla, otwórz bramę&rdquo;. Komendy ustawiasz przy <a href=/kanaly>kanałach</a>.</p>"
-      "<p class=m>Budzik i przypomnienia: &bdquo;OK Supla, obudź mnie jutro o siódmej&rdquo;, &bdquo;OK Supla, przypomnij za 20 minut o piekarniku&rdquo;, &bdquo;OK Supla, wyłącz budzik&rdquo;.</p><p class=m>"
+      "<p class=m>Budzik i przypomnienia: &bdquo;OK Supla, obudź mnie jutro o siódmej&rdquo;, &bdquo;OK Supla, przypomnij za 20 minut o piekarniku&rdquo;, &bdquo;OK Supla, wyłącz budzik&rdquo;.</p><p class=m>Pogoda: &bdquo;OK Supla, jaka jest pogoda?&rdquo;, &bdquo;OK Supla, jaka będzie jutro pogoda?&rdquo;, także pojutrze albo w wybrany dzień tygodnia. Miejscowość ustawisz na stronie <a href=/ekran>Ekran i dźwięk</a>.</p><p class=m>"
       "Puste słowo wywoławcze nie jest zalecane, bo panel zareaguje na zwykłą rozmowę.</p></div>");
   out("<div class=c><h2>Rozpoznawanie mowy</h2><p class=m>Panel cały czas słucha mikrofonu, a po wykryciu mowy wysyła nagranie do Groq albo do Twojego serwera.</p>");
   secret("Klucz API Groq (console.groq.com)", "groqkey", cfg.groqKey.length() > 0);
@@ -743,7 +744,7 @@ static void handleScreen() {
     out("<option value=" + String((long)c.id) + (sel ? " selected>" : ">") + "Czujnik: " + esc(c.caption[0] ? c.caption : chanFuncName(c.func)) + " (" + esc(c.state) + ")</option>");
   }
   if (!wxFound) out("<option value=" + String((unsigned long)cfg.wxChan) + " selected>Czujnik " + String((unsigned long)cfg.wxChan) + " (teraz niedostępny)</option>");
-  out("</select><p class=m id=wxs1>Wygaszacz pokaże samą temperaturę i nazwę czujnika, bez opisu pogody i ikony. Panel nie łączy się wtedy z serwisem pogody.</p><div id=wxnet><label for=wxq>Miejscowość</label><div style='display:flex;gap:8px'><input id=wxq autocomplete=off placeholder='np. Kraków' value=\"" + esc(cfg.wxCity) + "\"><button type=button class=g id=wxs>Szukaj</button></div>"
+  out("</select><p class=m id=wxs1>Wygaszacz pokaże samą temperaturę i nazwę czujnika, bez opisu pogody i ikony. Z serwisem pogody panel połączy się tylko wtedy, gdy zapytasz o pogodę głosem.</p><div id=wxnet><label for=wxq>Miejscowość</label><div style='display:flex;gap:8px'><input id=wxq autocomplete=off placeholder='np. Kraków' value=\"" + esc(cfg.wxCity) + "\"><button type=button class=g id=wxs>Szukaj</button></div>"
       "<div id=wxr hidden><label for=wxl>Wybierz z listy</label><select id=wxl></select></div>"
       "<input type=hidden name=wxc value=\"" + esc(cfg.wxCity) + "\"><input type=hidden name=wxla value=" + String(cfg.wxLat) + "><input type=hidden name=wxlo value=" + String(cfg.wxLon) + "><p class=m id=wxm role=status>");
   WeatherData w;
@@ -754,16 +755,18 @@ static void handleScreen() {
     out(esc(cfg.wxCity) + ", teraz: " + t + " °C, " + weatherText(w.code) + ".");
   }
   else out(*weatherError() ? "Nie udało się pobrać pogody: " + String(weatherError()) + ". Panel spróbuje ponownie." : String("Pobieram pogodę..."));
-  out("</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div></div>"
-      "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value,z=g('wxs0');z.onchange=function(){g('wxnet').hidden=z.value!='0';g('wxs1').hidden=z.value=='0'};z.onchange();"
-      "function set(c,a,o){n('wxc').value=c;n('wxla').value=a;n('wxlo').value=o;ok=c}"
+  out("</p>");
+  field("Miejscowość w zdaniu", "wxin", cfg.wxIn, ("maxlength=60 placeholder='" + (cfg.wxCity.length() ? esc(cityIn(cfg.wxCity.c_str()).c_str()) : String("np. w Krakowie")) + "'").c_str());
+  out("<p class=m>Tak panel powie, gdy zapytasz: &bdquo;OK Supla, jaka jest pogoda?&rdquo; Szary tekst to odmiana, którą panel ułożył sam. Wpisz własną tylko wtedy, gdy jest błędna.</p><p class=m>Dane: <a href=https://open-meteo.com target=_blank rel=noopener>Open-Meteo.com</a> (CC BY 4.0), miejscowości: GeoNames. Panel wysyła do serwisu tylko przybliżone położenie miejscowości.</p></div></div>"
+      "<script>(function(){var g=function(i){return document.getElementById(i)},n=function(k){return document.querySelector('[name='+k+']')},L=[],q=g('wxq'),ok=q.value,z=g('wxs0');z.onchange=function(){g('wxs1').hidden=z.value=='0'};z.onchange();"
+      "function set(c,a,o){n('wxc').value=c;n('wxla').value=a;n('wxlo').value=o;if(c!=ok){n('wxin').value='';n('wxin').placeholder='zapisz, a panel odmieni nazwę'}ok=c}"
       "function pick(){var r=L[g('wxl').value];q.value=r.name;set(r.name,Math.round(r.latitude*100),Math.round(r.longitude*100));g('wxm').textContent='Wybrano: '+r.name+'. Zapisz ustawienia.'}"
       "function find(){var t=q.value.trim();if(!t){set('',0,0);g('wxr').hidden=true;g('wxm').textContent='Bez pogody. Zapisz ustawienia.';return}g('wxm').textContent='Szukam...';"
       "fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=pl&name='+encodeURIComponent(t)).then(function(r){return r.json()}).then(function(d){L=d.results||[];var s=g('wxl');s.textContent='';"
       "L.forEach(function(r,i){var o=document.createElement('option');o.value=i;o.textContent=[r.name,r.admin2,r.admin1,r.country].filter(Boolean).join(', ');s.appendChild(o)});g('wxr').hidden=!L.length;"
       "if(L.length)pick();else g('wxm').textContent='Nie znaleziono takiej miejscowości.'}).catch(function(){g('wxm').textContent='Nie udało się wyszukać. Sprawdź połączenie z internetem.'})}"
       "g('wxs').onclick=find;g('wxl').onchange=pick;q.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();find()}};"
-      "q.form.addEventListener('submit',function(e){if(z.value!='0'){q.value=ok;return}var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
+      "q.form.addEventListener('submit',function(e){var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
   out("<div class=c><h2>Wykres temperatury</h2><label for=cdays>Pokazywany okres</label><select id=cdays name=cdays>");
   static const int cd[] = {1, 7, 30};
   static const char *const cn[] = {"24 godziny", "7 dni", "30 dni"};
@@ -811,6 +814,9 @@ static void saveScreen() {
   city.trim();
   if (city.length() > 60) city = city.substring(0, 60);
   cfg.wxCity = city;
+  String in = server.arg("wxin");
+  in.trim();
+  cfg.wxIn = in.length() > 80 ? String() : in;
   cfg.wxLat = constrain(server.arg("wxla").toInt(), -9000, 9000);
   cfg.wxLon = constrain(server.arg("wxlo").toInt(), -18000, 18000);
   if (server.hasArg("wxch")) cfg.wxChan = strtoul(server.arg("wxch").c_str(), nullptr, 10);

@@ -120,6 +120,16 @@ Limit: 15 zapytań na minutę. Certyfikat Groq nie jest weryfikowany.
 Panel powtarza na ekranie i głosem, co zrozumiał. Przypomnienie bez pory dnia trafia na najbliższą pasującą godzinę: „o trzeciej” powiedziane w południe to 15:00.
 Budzik „o siódmej” to zawsze 7:00 rano; wieczorny ustawisz, mówiąc „o siódmej wieczorem”. Gdy budzik dzwoni, wyłącz go klawiszem, bo panel wtedy nie słucha.
 
+### Pytanie o pogodę
+
+| Powiedz | Panel odpowie |
+|---|---|
+| „OK Supla, jaka jest pogoda?” | „W Poznaniu jest pochmurno i jest 5,2 stopnia Celsjusza.” |
+| „OK Supla, jaka będzie jutro pogoda?” | „Jutro w Poznaniu będzie pochmurno, od 2 do 7 stopni Celsjusza.” |
+
+Zapytasz też o dzisiaj, pojutrze i dzień tygodnia. Miejscowość ustawiasz na stronie **Ekran i dźwięk**. Panel sam odmienia jej nazwę, a gdy zrobi to źle, wpisz własną
+w polu „Miejscowość w zdaniu”. Gdy wygaszacz pokazuje własny czujnik z SUPLA, panel poda jego odczyt. Mówiona odpowiedź wymaga syntezy mowy, bez niej widać ją tylko na ekranie.
+
 ### Własny serwer rozpoznawania mowy (zamiast Groq)
 
 Na stronie „Głos” można wpisać adres własnego serwera w sieci lokalnej (np. `http://192.168.8.50:8000`, opcjonalnie hasło).
@@ -159,7 +169,7 @@ Pogodę panel pobiera co 20 minut z [Open-Meteo.com](https://open-meteo.com) (da
 szyfrowania i zawiera tylko położenie miejscowości zaokrąglone do około kilometra.
 
 Zamiast pogody z internetu możesz wybrać **własny termometr z SUPLA** („Skąd pobierać”). Wygaszacz pokazuje wtedy samą temperaturę i nazwę czujnika, bez ikony
-i opisu pogody, a panel nie łączy się z Open-Meteo. Gdy czujnik jest niedostępny, widać napis „brak odczytu”.
+i opisu pogody, a panel łączy się z Open-Meteo tylko po pytaniu o pogodę głosem. Gdy czujnik jest niedostępny, widać napis „brak odczytu”.
 
 ## Budzik i przypomnienia
 

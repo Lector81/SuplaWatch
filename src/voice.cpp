@@ -5,6 +5,8 @@
 #include "supla_api.h"
 #include "voice_match.h"
 #include "voice_alarm.h"
+#include "weather.h"
+#include "weather_say.h"
 #include "alarms.h"
 #include "ota.h"
 #include <WiFi.h>
@@ -260,6 +262,19 @@ static void handleText(String text, uint32_t dt) {
   snprintf(lastHeard, sizeof(lastHeard), "%.90s", heardAscii.c_str());
   VoiceMatch m = voiceMatch(text);
   if (m.wake && handleAlarm(text)) return;
+  if (m.wake && m.result != VM_OK) {
+    time_t now = time(nullptr);
+    struct tm tmv;
+    localtime_r(&now, &tmv);
+    int q = weatherQuestion(heardAscii.c_str(), tmv.tm_wday);
+    if (q != WQ_NONE) {
+      logf("glos: \"%s\" (%lu ms) -> pytanie o pogode (%d)", text.c_str(), (unsigned long)dt, q);
+      snprintf(lastResult, sizeof(lastResult), "pytanie o pogode");
+      audioBeep(1200);
+      weatherAsk(q);
+      return;
+    }
+  }
   char label[64] = "";
   if (m.result == VM_OK) {
     if (m.op == OP_BOTH) snprintf(label, sizeof(label), "otwórz obie bramy");

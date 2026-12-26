@@ -3,10 +3,14 @@
 #include "config.h"
 #include "eventlog.h"
 #include "http_body.h"
+#include "supla_api.h"
+#include "weather_say.h"
 #include <WiFi.h>
 
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static WeatherData data;
+static WeatherDay days[7];
+static int dayCount = 0;
 static uint32_t dataAt = 0;                    // 0 = brak danych
 static int16_t dataLat = 0, dataLon = 0;       // dla jakiego miejsca sa dane
 static volatile bool busy = false;
@@ -36,12 +40,77 @@ void weatherTick() {
   if (!audioWeather()) { busy = false; nextAt = millis() + 5000; }
 }
 
+// ---- Odpowiedz na pytanie glosowe ----
+static volatile int8_t asked = WQ_NONE;
+static volatile uint32_t askedAt = 0;
+void weatherAsk(int8_t what) { askedAt = millis(); asked = what; }
+
+static bool dayGet(int32_t ymd, WeatherDay &d) {
+  bool ok = false;
+  portENTER_CRITICAL(&mux);
+  for (int i = 0; i < dayCount && !ok; i++) if (days[i].ymd == ymd) { d = days[i]; ok = true; }
+  portEXIT_CRITICAL(&mux);
+  return ok;
+}
+
+bool weatherAnswer(String &say, String &note) {
+  static bool tried = false;
+  int8_t q = asked;
+  if (q == WQ_NONE) return false;
+  auto done = [&](const char *s, const char *n) { say = s; note = n; asked = WQ_NONE; tried = false; return true; };
+  if (q == WQ_WHEN) return done("", "Głos: zapytaj o jutro albo o dzień tygodnia");
+  std::string s, n;
+  float t = 0;
+  char name[48] = "";
+  bool sensor = cfg.wxChan && suplaTemperature(cfg.wxChan, t, name, sizeof(name));
+  if (!cfg.wxCity.length()) {
+    if (q != WQ_NOW || !sensor) return done("", "Głos: ustaw miejscowość na stronie Ekran i dźwięk");
+    int t10 = (int)lroundf(t * 10);
+    char v[12];
+    weatherTemp(v, sizeof(v), t10);
+    return done((std::string(name) + ": " + degreesText(t10) + ".").c_str(), (std::string(name) + ": " + v + "°").c_str());
+  }
+  bool working = busy;                       // przed sprawdzeniem danych: pobranie moze sie wlasnie skonczyc
+  WeatherData w;
+  bool have = weatherGet(w), fresh = have && millis() - dataAt < EVERY_MS + 120000;
+  if (!fresh && millis() - askedAt < 20000) {
+    if (working) return false;
+    if (!tried) {
+      if (WiFi.status() != WL_CONNECTED || !audioIdle()) return false;
+      busy = true;
+      tried = audioWeather();
+      if (!tried) busy = false;
+      return false;
+    }
+  }
+  if (!have) return done("Nie udało się pobrać pogody.", "Nie udało się pobrać pogody");
+  time_t now = time(nullptr);
+  struct tm tmv;
+  localtime_r(&now, &tmv);
+  std::string where = cfg.wxIn.length() ? cfg.wxIn.c_str() : cityIn(cfg.wxCity.c_str());
+  if (q == WQ_NOW) {
+    sayNow(where.c_str(), w.code, w.day, w.temp10, s, n);
+    if (sensor) {                            // wlasny czujnik: jego odczyt jest wazniejszy niz wyliczona temperatura
+      int t10 = (int)lroundf(t * 10);
+      char v[12];
+      weatherTemp(v, sizeof(v), t10);
+      s = sayWeather(where.c_str(), w.code, w.day) + " " + name + ": " + degreesText(t10) + ".";
+      n = std::string("Teraz ") + v + "°, " + skyText(w.code, w.day);
+    }
+  } else {
+    WeatherDay d;
+    if (!dayGet(ymdAfter(now, q), d)) return done("Nie mam prognozy na ten dzień.", "Brak prognozy na ten dzień");
+    sayDay(where.c_str(), q, tmv.tm_wday, d, s, n);
+  }
+  return done(s.c_str(), n.c_str());
+}
+
 void weatherSkipped() {
   nextAt = millis() + RETRY_MS;
   busy = false;
 }
 
-struct Body { char s[1200]; int n; };
+struct Body { char s[2400]; int n; };
 static bool onBody(const uint8_t *d, int n, void *ctx) {
   Body *b = (Body *)ctx;
   for (int i = 0; i < n && b->n < (int)sizeof(b->s) - 1; i++) b->s[b->n++] = (char)d[i];
@@ -54,13 +123,15 @@ void weatherFetch() {
   { CfgLock l; lat = cfg.wxLat; lon = cfg.wxLon; }
   char req[320];
   snprintf(req, sizeof(req),
-           "GET /v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
-           "&forecast_days=1&timezone=auto HTTP/1.1\r\nHost: %s\r\nUser-Agent: SuplaWatch\r\nConnection: close\r\n\r\n", lat / 100.0, lon / 100.0, HOST);
+           "GET /v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min"
+           "&forecast_days=7&timezone=auto HTTP/1.1\r\nHost: %s\r\nUser-Agent: SuplaWatch\r\nConnection: close\r\n\r\n", lat / 100.0, lon / 100.0, HOST);
   const char *err = "";
   Body *b = (Body *)calloc(1, sizeof(Body));
   WiFiClient c;
   HttpBody h;
   WeatherData w;
+  WeatherDay d[7];
+  int dn = 0;
   if (!b) err = "brak pamięci";
   else if (!c.connect(HOST, 80, 6000)) err = "brak połączenia z serwisem pogody";
   else {
@@ -76,12 +147,15 @@ void weatherFetch() {
     }
     if (h.status != 200) err = h.status ? "serwis pogody odrzucił zapytanie" : "serwis pogody nie odpowiada";
     else if (!weatherParse(b->s, w)) err = "niezrozumiała odpowiedź serwisu pogody";
+    else dn = weatherDays(b->s, d, 7);
   }
   c.stop();
   free(b);
   if (!*err) {
     portENTER_CRITICAL(&mux);
     data = w;
+    for (int i = 0; i < dn; i++) days[i] = d[i];
+    dayCount = dn;
     dataAt = millis() | 1;
     dataLat = lat;
     dataLon = lon;
