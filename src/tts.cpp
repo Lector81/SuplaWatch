@@ -10,7 +10,7 @@
 #include <LittleFS.h>
 #include <SD.h>
 
-static const size_t MAX_MP3 = 160 * 1024;      // ok. 13 s
+static const size_t MAX_MP3 = 224 * 1024;      // ok. 19 s
 
 bool ttsReady() {
   CfgLock lock;

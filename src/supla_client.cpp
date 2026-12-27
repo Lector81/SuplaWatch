@@ -80,6 +80,15 @@ bool suplaChannelGet(int idx, SuplaChanInfo &out) {
   return ok;
 }
 
+int suplaLevel(uint32_t id) {
+  if (suplaStatus.link != SL_OK) return -1;
+  int v = -1;
+  xSemaphoreTake(mux, portMAX_DELAY);
+  for (int i = 0; i < snapCount; i++) if ((uint32_t)snap[i].id == id) { v = chanLevel(snap[i]); break; }
+  xSemaphoreGive(mux);
+  return v;
+}
+
 bool suplaTemperature(uint32_t id, float &t, char *name, size_t n) {
   bool ok = false;
   name[0] = 0;

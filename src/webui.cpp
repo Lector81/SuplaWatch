@@ -9,6 +9,7 @@
 #include "voice.h"
 #include "weather.h"
 #include "weather_say.h"
+#include "greeting.h"
 #include "ota.h"
 #include "webauth.h"
 #include <esp_random.h>
@@ -664,9 +665,26 @@ static void handleVoice() {
       "<p class=m>Gdy karty nie ma albo nie da się na niej zapisać, panel użyje pamięci urządzenia.</p>");
   out("</div><p class=m>Każde zdanie panel pobiera raz i zapisuje w pamięci, więc potem mówi także bez internetu. Do usługi trafiają nazwy kanałów i treść komunikatów. "
       "Komunikaty włączasz suwakiem przy <a href=/kanaly>kanale</a>.</p></div>");
+  out("<div class=c><h2>Powitanie po ruchu rolety</h2><p class=m>Gdy wybrana roleta dojedzie do końca, panel powie np. &bdquo;Dzień dobry. Dziś mamy niedzielę, jest godzina 9:32. W Poznaniu jest słonecznie i jest 15 stopni Celsjusza.&rdquo; "
+      "Podaje aktualny dzień, godzinę i pogodę dla miejscowości ze strony <a href=/ekran>Ekran i dźwięk</a>. Potrzebna jest synteza mowy.</p><label for=grch>Roleta</label><select id=grch name=grch><option value=0>wyłączone</option>");
+  bool grFound = !cfg.greetChan;
+  for (int i = 0, n = suplaChannelCount(); i < n; i++) {
+    SuplaChanInfo c;
+    if (!suplaChannelGet(i, c) || chanKind(c.func) != CK_SHUTTER) continue;
+    bool sel = (uint32_t)c.id == cfg.greetChan;
+    grFound |= sel;
+    out("<option value=" + String((long)c.id) + (sel ? " selected>" : ">") + esc(c.caption[0] ? c.caption : chanFuncName(c.func)) + " (" + esc(c.state) + ")</option>");
+  }
+  if (!grFound) out("<option value=" + String((unsigned long)cfg.greetChan) + " selected>Kanał " + String((unsigned long)cfg.greetChan) + " (teraz niedostępny)</option>");
+  out("</select><div id=gr1><label for=grwh>Kiedy</label><select id=grwh name=grwh>");
+  static const char *const gw[] = {"gdy otworzy się całkowicie", "gdy zamknie się całkowicie", "w obu przypadkach"};
+  for (int i = 0; i < 3; i++) out("<option value=" + String(i + 1) + (cfg.greetWhen == i + 1 ? " selected>" : ">") + gw[i] + "</option>");
+  out("</select>");
+  check("Tylko pierwszy raz w danym dniu", "gron", cfg.greetOnce);
+  out("</div></div>");
   saveBtns();
-  out("<div class=c><h2>Próba głosu</h2><p class=m>" + esc(audioStatus()) + "</p><form method=post action=/sound><button class=g name=c value=tts>Powiedz próbne zdanie</button></form></div>"
-      "<script>tts.onchange=function(){t0.hidden=tts.value==0;t1.hidden=tts.value!=1;t2.hidden=tts.value!=2};tts.onchange()</script>");
+  out("<div class=c><h2>Próba głosu</h2><p class=m>" + esc(audioStatus()) + "</p><form method=post action=/sound><button class=g name=c value=tts>Powiedz próbne zdanie</button> <button class=g name=c value=greet>Powiedz powitanie</button></form></div>"
+      "<script>tts.onchange=function(){t0.hidden=tts.value==0;t1.hidden=tts.value!=1;t2.hidden=tts.value!=2};tts.onchange();grch.onchange=function(){gr1.hidden=grch.value==0};grch.onchange()</script>");
   pageEnd();
 }
 
@@ -689,6 +707,9 @@ static void saveVoice() {
   cfg.azVoice = only(server.arg("azvoice"), "-");
   if (server.arg("elkey").length()) cfg.elKey = only(server.arg("elkey"), "_-");
   cfg.elVoice = only(server.arg("elvoice"), "");
+  cfg.greetChan = strtoul(server.arg("grch").c_str(), nullptr, 10);
+  cfg.greetWhen = constrain(server.arg("grwh").toInt(), 1, 3);
+  cfg.greetOnce = server.hasArg("gron");
   cfg.voiceOn = server.hasArg("voice");
   cfg.voiceTest = server.hasArg("vtest");
   v = server.arg("vwake"); v.trim();
@@ -832,6 +853,11 @@ static void handleSound() {
   if (!authOK()) return;
   if (server.arg("c") == "tts") {
     audioSayNow("Synteza mowy działa. Tak będą brzmiały komunikaty panelu.");
+    redirect("/glos");
+    return;
+  }
+  if (server.arg("c") == "greet") {
+    weatherAsk(WQ_GREET);
     redirect("/glos");
     return;
   }

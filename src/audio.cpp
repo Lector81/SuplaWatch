@@ -31,7 +31,7 @@ static SemaphoreHandle_t statMux = nullptr;
 static String lastPlayed = "-";
 static String lastError = "";
 
-struct Req { char kind; uint8_t vol; char name[48]; char text[200]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
+struct Req { char kind; uint8_t vol; char name[48]; char text[256]; };   // kind: 0 = sygnal / polecenie, 'S' = powiedz, 'P' = pobierz na zapas, 'A' = sygnal ostrzezenia, 'W' = zdanie po nim
 
 static bool mountSd();
 

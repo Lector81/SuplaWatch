@@ -5,6 +5,7 @@
 #include "http_body.h"
 #include "supla_api.h"
 #include "weather_say.h"
+#include "greeting.h"
 #include <WiFi.h>
 
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
@@ -63,12 +64,22 @@ bool weatherAnswer(String &say, String &note) {
   float t = 0;
   char name[48] = "";
   bool sensor = cfg.wxChan && suplaTemperature(cfg.wxChan, t, name, sizeof(name));
+  time_t now = time(nullptr);
+  struct tm tmv;
+  localtime_r(&now, &tmv);
+  std::string hi, hiNote;                    // powitanie: zawsze z data i godzina, pogoda tylko gdy jest znana
+  if (q == WQ_GREET) {
+    hi = greeting(tmv.tm_wday, tmv.tm_hour, tmv.tm_min) + " ";
+    hiNote = hi.substr(0, hi.find('.')) + "! ";
+  }
   if (!cfg.wxCity.length()) {
-    if (q != WQ_NOW || !sensor) return done("", "Głos: ustaw miejscowość na stronie Ekran i dźwięk");
-    int t10 = (int)lroundf(t * 10);
-    char v[12];
-    weatherTemp(v, sizeof(v), t10);
-    return done((std::string(name) + ": " + degreesText(t10) + ".").c_str(), (std::string(name) + ": " + v + "°").c_str());
+    if (sensor && (q == WQ_NOW || q == WQ_GREET)) {
+      int t10 = (int)lroundf(t * 10);
+      char v[12];
+      weatherTemp(v, sizeof(v), t10);
+      return done((hi + name + ": " + degreesText(t10) + ".").c_str(), (hiNote + name + ": " + v + "°").c_str());
+    }
+    return q == WQ_GREET ? done(hi.c_str(), hiNote.c_str()) : done("", "Głos: ustaw miejscowość na stronie Ekran i dźwięk");
   }
   bool working = busy;                       // przed sprawdzeniem danych: pobranie moze sie wlasnie skonczyc
   WeatherData w;
@@ -83,12 +94,10 @@ bool weatherAnswer(String &say, String &note) {
       return false;
     }
   }
+  if (!have && q == WQ_GREET) return done(hi.c_str(), hiNote.c_str());
   if (!have) return done("Nie udało się pobrać pogody.", "Nie udało się pobrać pogody");
-  time_t now = time(nullptr);
-  struct tm tmv;
-  localtime_r(&now, &tmv);
   std::string where = cfg.wxIn.length() ? cfg.wxIn.c_str() : cityIn(cfg.wxCity.c_str());
-  if (q == WQ_NOW) {
+  if (q == WQ_NOW || q == WQ_GREET) {
     sayNow(where.c_str(), w.code, w.day, w.temp10, s, n);
     if (sensor) {                            // wlasny czujnik: jego odczyt jest wazniejszy niz wyliczona temperatura
       int t10 = (int)lroundf(t * 10);
@@ -102,7 +111,7 @@ bool weatherAnswer(String &say, String &note) {
     if (!dayGet(ymdAfter(now, q), d)) return done("Nie mam prognozy na ten dzień.", "Brak prognozy na ten dzień");
     sayDay(where.c_str(), q, tmv.tm_wday, d, s, n);
   }
-  return done(s.c_str(), n.c_str());
+  return done((hi + s).c_str(), (hiNote + n).c_str());
 }
 
 void weatherSkipped() {

@@ -22,6 +22,8 @@
 #include "version.h"
 #include "voice.h"
 #include "weather.h"
+#include "weather_say.h"
+#include "greeting.h"
 #include "openwarn.h"
 #include <esp_timer.h>
 
@@ -225,6 +227,20 @@ static bool quietNow() {
   struct tm tmv;
   localtime_r(&t, &tmv);
   return inQuiet(tmv.tm_hour * 60 + tmv.tm_min, cfg.warnFrom, cfg.warnTo);
+}
+
+// ---- Powitanie, gdy wybrana roleta dojedzie do konca ----
+static void greetTick() {
+  static ShutterWatch watch;
+  static uint32_t last = 0;
+  if (millis() - last < 250) return;
+  last = millis();
+  time_t now = time(nullptr);
+  if (!cfg.greetChan || now < 1700000000) return;      // bez godziny nie ma czego powiedziec
+  int pos = suplaLevel(cfg.greetChan);
+  if (!watch.feed(cfg.greetChan, pos, cfg.greetWhen, cfg.greetOnce, ymdAfter(now, 0))) return;
+  logf("powitanie: roleta %s", pos < 50 ? "otwarta" : "zamknieta");
+  weatherAsk(WQ_GREET);
 }
 
 static void warnTick() {
@@ -442,6 +458,7 @@ void loop() {
   prepareSpeech();
   historyTick();
   weatherTick();
+  greetTick();
   String wxSay, wxNote;
   if (weatherAnswer(wxSay, wxNote)) {
     setNotice(wxNote);

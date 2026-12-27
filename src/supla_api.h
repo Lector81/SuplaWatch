@@ -57,6 +57,7 @@ int suplaChannelCount();
 int suplaChannelMax();                   // limit kanalow pamietanych przez panel
 bool suplaChannelGet(int idx, SuplaChanInfo &out);
 // Pomiar dowolnego termometru widocznego dla panelu; name = nazwa kanalu (pusta, gdy panel go nie zna). false = brak odczytu
+int suplaLevel(uint32_t id);             // procent zamkniecia rolety (albo jasnosci), -1 = nieznany, offline lub brak polaczenia
 bool suplaTemperature(uint32_t id, float &t, char *name, size_t n);
 bool suplaUsedGet(int used, SuplaUsed &out);
 uint32_t suplaTakeSent();                // bity kanalow bez czujnika, do ktorych wlasnie wyslano polecenie

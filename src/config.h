@@ -49,6 +49,9 @@ struct Config {
   String wxCity;            // miejscowosc do pogody (puste = bez pogody) i jej polozenie w setnych stopnia
   int16_t wxLat = 0, wxLon = 0;
   String wxIn;              // miejscowosc w zdaniu, np. "w Poznaniu"; puste = panel odmienia sam (weather_say.h)
+  uint32_t greetChan = 0;   // roleta, ktorej ruch uruchamia powitanie (greeting.h), 0 = wylaczone
+  uint8_t greetWhen = 1;    // GREET_OPEN | GREET_CLOSED
+  bool greetOnce = true;    // tylko pierwszy raz danego dnia
   uint32_t wxChan = 0;      // termometr SUPLA zamiast pogody z internetu, 0 = Open-Meteo
   uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
   bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia

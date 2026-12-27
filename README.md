@@ -154,6 +154,11 @@ Do usługi trafiają nazwy kanałów i treść komunikatów. Certyfikat serwera 
 
 Bez syntezy mowy panel nie mówi, tylko odtwarza krótkie sygnały po komendach głosowych.
 
+### Powitanie po ruchu rolety
+
+Na stronie **Głos** wybierz roletę i moment: gdy otworzy się całkowicie, zamknie całkowicie albo w obu przypadkach. Panel powie wtedy dzień tygodnia, godzinę
+i aktualną pogodę dla ustawionej miejscowości. Domyślnie robi to tylko pierwszy raz w danym dniu. Po starcie panelu i powrocie połączenia samo odczytanie położenia rolety niczego nie uruchamia.
+
 Głośnik podłącz do złącza MX1.25 (SPEAKER). Karta SD (opcjonalna): **FAT32, jedna partycja główna** (partycja rozszerzona/logiczna nie jest
 obsługiwana). Głośność ustawiasz na stronie „Ekran i dźwięk”; tam i w `/log` widać też stan karty i wynik ostatniego odtwarzania.
 

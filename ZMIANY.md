@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.11.0
+- Nowość: **powitanie po ruchu rolety**. Gdy wybrana roleta otworzy się albo zamknie całkowicie, panel powie np. „Dzień dobry. Dziś mamy niedzielę, jest godzina 9:32. W Poznaniu jest słonecznie i jest 15 stopni Celsjusza.” Wieczorem wita słowami „Dobry wieczór”.
+- Roletę i moment wybierasz na stronie „Głos”. Jest tam też przycisk próby.
+
 ## 1.10.0
 - Nowość: **zapytaj o pogodę głosem**. „OK Supla, jaka jest pogoda?” – panel odpowie np. „W Poznaniu jest pochmurno i jest 5,2 stopnia Celsjusza.” „OK Supla, jaka będzie jutro pogoda?” – „Jutro w Poznaniu będzie pochmurno, od 2 do 7 stopni Celsjusza.” Działa też „pojutrze” i dni tygodnia.
 - Panel sam odmienia nazwę miejscowości. Na stronie „Ekran i dźwięk” możesz ją poprawić.
