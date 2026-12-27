@@ -5,7 +5,8 @@
 void weatherTick();                  // w loop()
 bool weatherGet(WeatherData &w);     // false = brak miejscowosci albo danych nowszych niz 2 h
 const char *weatherError();          // powod ostatniego niepowodzenia, "" = brak
-void weatherAsk(int8_t what);         // pytanie glosowe: WQ_NOW, WQ_WHEN albo za ile dni (weather_say.h)
+struct Place;
+void weatherAsk(int8_t what, const Place *p = nullptr);         // pytanie glosowe: WQ_NOW, WQ_WHEN albo za ile dni (weather_say.h)
 bool weatherAnswer(String &say, String &note);   // w loop(): true = gotowa odpowiedz (say puste = tylko napis)
 void weatherSkipped();               // zadanie dzwieku pominelo pobranie (trwa aktualizacja)
 void weatherFetch();                 // wolane przez zadanie dzwieku

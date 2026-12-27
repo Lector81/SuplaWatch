@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.12.0
+- Nowość: **pogoda w innym mieście**. „OK Supla, jaka będzie jutro pogoda w Warszawie?” – „Jutro w Warszawie będzie pochmurno, od 2 do 7 stopni Celsjusza.” Działa też „jaka jest pogoda w Krakowie” i dni tygodnia.
+- Panel zna ponad 3000 polskich miejscowości i większe miasta w Europie. Gdy jakiejś nie zna, mówi o tym zamiast podawać pogodę dla Twojej.
+
 ## 1.11.0
 - Nowość: **powitanie po ruchu rolety**. Gdy wybrana roleta otworzy się albo zamknie całkowicie, panel powie np. „Dzień dobry. Dziś mamy niedzielę, jest godzina 9:32. W Poznaniu jest słonecznie i jest 15 stopni Celsjusza.” Wieczorem wita słowami „Dobry wieczór”.
 - Roletę i moment wybierasz na stronie „Głos”. Jest tam też przycisk próby.

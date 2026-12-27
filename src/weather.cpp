@@ -6,14 +6,21 @@
 #include "supla_api.h"
 #include "weather_say.h"
 #include "greeting.h"
+#include "place_find.h"
 #include <WiFi.h>
 
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-static WeatherData data;
-static WeatherDay days[7];
-static int dayCount = 0;
-static uint32_t dataAt = 0;                    // 0 = brak danych
-static int16_t dataLat = 0, dataLon = 0;       // dla jakiego miejsca sa dane
+// [0] = miejscowosc z ustawien, [1] = inna, o ktora ktos zapytal glosem
+struct Slot {
+  WeatherData data;
+  WeatherDay days[7];
+  int dayCount;
+  uint32_t at;                                 // 0 = brak danych
+  int16_t lat, lon;                            // dla jakiego miejsca sa dane
+};
+static Slot slot[2];
+static Place guest;                            // miejsce z pytania; zmieniane tylko, gdy nic nie czeka na odpowiedz
+static volatile uint8_t job = 0;               // ktore dane pobiera weatherFetch()
 static volatile bool busy = false;
 static volatile uint32_t nextAt = 0;
 static const char *volatile lastErr = "";
@@ -21,12 +28,19 @@ static const uint32_t EVERY_MS = 20 * 60000, RETRY_MS = 3 * 60000, KEEP_MS = 2 *
 
 const char *weatherError() { return lastErr; }
 
-bool weatherGet(WeatherData &w) {
+static bool slotGet(int i, int16_t lat, int16_t lon, WeatherData &w, uint32_t &age) {
   portENTER_CRITICAL(&mux);
-  bool ok = dataAt && cfg.wxCity.length() && dataLat == cfg.wxLat && dataLon == cfg.wxLon && millis() - dataAt < KEEP_MS;
-  w = data;
+  const Slot &s = slot[i];
+  age = millis() - s.at;
+  bool ok = s.at && s.lat == lat && s.lon == lon && age < KEEP_MS;
+  w = s.data;
   portEXIT_CRITICAL(&mux);
   return ok;
+}
+
+bool weatherGet(WeatherData &w) {
+  uint32_t age;
+  return cfg.wxCity.length() && slotGet(0, cfg.wxLat, cfg.wxLon, w, age);
 }
 
 void weatherTick() {
@@ -38,18 +52,26 @@ void weatherTick() {
   if (last && millis() - last < 60000 && weatherGet(w)) { nextAt = millis() + EVERY_MS; return; }   // zapis innych ustawien
   last = millis() | 1;
   busy = true;
+  job = 0;
   if (!audioWeather()) { busy = false; nextAt = millis() + 5000; }
 }
 
 // ---- Odpowiedz na pytanie glosowe ----
 static volatile int8_t asked = WQ_NONE;
 static volatile uint32_t askedAt = 0;
-void weatherAsk(int8_t what) { askedAt = millis(); asked = what; }
+static volatile bool away = false;             // pytanie o inne miasto
+void weatherAsk(int8_t what, const Place *p) {
+  if (asked != WQ_NONE) return;                // poprzednia odpowiedz jeszcze sie przygotowuje
+  away = p && foldPl(p->name.c_str()) != foldPl(cfg.wxCity.c_str());
+  if (away) guest = *p;
+  askedAt = millis();
+  asked = what;
+}
 
-static bool dayGet(int32_t ymd, WeatherDay &d) {
+static bool dayGet(const Slot &s, int32_t ymd, WeatherDay &d) {
   bool ok = false;
   portENTER_CRITICAL(&mux);
-  for (int i = 0; i < dayCount && !ok; i++) if (days[i].ymd == ymd) { d = days[i]; ok = true; }
+  for (int i = 0; i < s.dayCount && !ok; i++) if (s.days[i].ymd == ymd) { d = s.days[i]; ok = true; }
   portEXIT_CRITICAL(&mux);
   return ok;
 }
@@ -60,10 +82,12 @@ bool weatherAnswer(String &say, String &note) {
   if (q == WQ_NONE) return false;
   auto done = [&](const char *s, const char *n) { say = s; note = n; asked = WQ_NONE; tried = false; return true; };
   if (q == WQ_WHEN) return done("", "Głos: zapytaj o jutro albo o dzień tygodnia");
+  if (q == WQ_WHERE) return done("Nie znam takiej miejscowości.", "Głos: nie znam takiej miejscowości");
+  bool other = away;
   std::string s, n;
   float t = 0;
   char name[48] = "";
-  bool sensor = cfg.wxChan && suplaTemperature(cfg.wxChan, t, name, sizeof(name));
+  bool sensor = !other && cfg.wxChan && suplaTemperature(cfg.wxChan, t, name, sizeof(name));
   time_t now = time(nullptr);
   struct tm tmv;
   localtime_r(&now, &tmv);
@@ -72,7 +96,7 @@ bool weatherAnswer(String &say, String &note) {
     hi = greeting(tmv.tm_wday, tmv.tm_hour, tmv.tm_min) + " ";
     hiNote = hi.substr(0, hi.find('.')) + "! ";
   }
-  if (!cfg.wxCity.length()) {
+  if (!other && !cfg.wxCity.length()) {
     if (sensor && (q == WQ_NOW || q == WQ_GREET)) {
       int t10 = (int)lroundf(t * 10);
       char v[12];
@@ -83,12 +107,14 @@ bool weatherAnswer(String &say, String &note) {
   }
   bool working = busy;                       // przed sprawdzeniem danych: pobranie moze sie wlasnie skonczyc
   WeatherData w;
-  bool have = weatherGet(w), fresh = have && millis() - dataAt < EVERY_MS + 120000;
+  uint32_t age;
+  bool have = other ? slotGet(1, guest.lat, guest.lon, w, age) : slotGet(0, cfg.wxLat, cfg.wxLon, w, age), fresh = have && age < EVERY_MS + 120000;
   if (!fresh && millis() - askedAt < 20000) {
     if (working) return false;
     if (!tried) {
       if (WiFi.status() != WL_CONNECTED || !audioIdle()) return false;
       busy = true;
+      job = other;
       tried = audioWeather();
       if (!tried) busy = false;
       return false;
@@ -96,7 +122,7 @@ bool weatherAnswer(String &say, String &note) {
   }
   if (!have && q == WQ_GREET) return done(hi.c_str(), hiNote.c_str());
   if (!have) return done("Nie udało się pobrać pogody.", "Nie udało się pobrać pogody");
-  std::string where = cfg.wxIn.length() ? cfg.wxIn.c_str() : cityIn(cfg.wxCity.c_str());
+  std::string where = other ? cityIn(guest.name.c_str()) : cfg.wxIn.length() ? cfg.wxIn.c_str() : cityIn(cfg.wxCity.c_str());
   if (q == WQ_NOW || q == WQ_GREET) {
     sayNow(where.c_str(), w.code, w.day, w.temp10, s, n);
     if (sensor) {                            // wlasny czujnik: jego odczyt jest wazniejszy niz wyliczona temperatura
@@ -108,9 +134,10 @@ bool weatherAnswer(String &say, String &note) {
     }
   } else {
     WeatherDay d;
-    if (!dayGet(ymdAfter(now, q), d)) return done("Nie mam prognozy na ten dzień.", "Brak prognozy na ten dzień");
+    if (!dayGet(slot[other], ymdAfter(now, q), d)) return done("Nie mam prognozy na ten dzień.", "Brak prognozy na ten dzień");
     sayDay(where.c_str(), q, tmv.tm_wday, d, s, n);
   }
+  if (other) hiNote = guest.name + ": ";
   return done((hi + s).c_str(), (hiNote + n).c_str());
 }
 
@@ -128,8 +155,9 @@ static bool onBody(const uint8_t *d, int n, void *ctx) {
 
 void weatherFetch() {
   static const char HOST[] = "api.open-meteo.com";
-  int16_t lat, lon;
-  { CfgLock l; lat = cfg.wxLat; lon = cfg.wxLon; }
+  const uint8_t j = job;
+  int16_t lat = guest.lat, lon = guest.lon;
+  if (!j) { CfgLock l; lat = cfg.wxLat; lon = cfg.wxLon; }
   char req[320];
   snprintf(req, sizeof(req),
            "GET /v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min"
@@ -162,18 +190,21 @@ void weatherFetch() {
   free(b);
   if (!*err) {
     portENTER_CRITICAL(&mux);
-    data = w;
-    for (int i = 0; i < dn; i++) days[i] = d[i];
-    dayCount = dn;
-    dataAt = millis() | 1;
-    dataLat = lat;
-    dataLon = lon;
+    Slot &s = slot[j];
+    s.data = w;
+    for (int i = 0; i < dn; i++) s.days[i] = d[i];
+    s.dayCount = dn;
+    s.at = millis() | 1;
+    s.lat = lat;
+    s.lon = lon;
     portEXIT_CRITICAL(&mux);
     char t[12];
     weatherTemp(t, sizeof(t), w.temp10);
-    logf("pogoda: %s st. C, kod %d", t, w.code);
+    logf("pogoda%s%s: %s st. C, kod %d", j ? " " : "", j ? guest.name.c_str() : "", t, w.code);
   } else logf("pogoda: %s (HTTP %d)", err, h.status);
-  lastErr = err;
-  nextAt = millis() + (*err ? RETRY_MS : EVERY_MS);
+  if (!j) {
+    lastErr = err;
+    nextAt = millis() + (*err ? RETRY_MS : EVERY_MS);
+  }
   busy = false;
 }

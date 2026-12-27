@@ -127,7 +127,8 @@ Budzik „o siódmej” to zawsze 7:00 rano; wieczorny ustawisz, mówiąc „o s
 | „OK Supla, jaka jest pogoda?” | „W Poznaniu jest pochmurno i jest 5,2 stopnia Celsjusza.” |
 | „OK Supla, jaka będzie jutro pogoda?” | „Jutro w Poznaniu będzie pochmurno, od 2 do 7 stopni Celsjusza.” |
 
-Zapytasz też o dzisiaj, pojutrze i dzień tygodnia. Miejscowość ustawiasz na stronie **Ekran i dźwięk**. Panel sam odmienia jej nazwę, a gdy zrobi to źle, wpisz własną
+Zapytasz też o dzisiaj, pojutrze i dzień tygodnia oraz o inne miasto: „OK Supla, jaka będzie jutro pogoda w Warszawie?”. Panel zna ponad 3000 polskich miejscowości
+(od 500 mieszkańców) i większe miasta w Europie; lista pochodzi z [GeoNames](https://www.geonames.org) (CC BY 4.0). Gdy kilka miejscowości nazywa się tak samo, wybiera największą. Miejscowość ustawiasz na stronie **Ekran i dźwięk**. Panel sam odmienia jej nazwę, a gdy zrobi to źle, wpisz własną
 w polu „Miejscowość w zdaniu”. Gdy wygaszacz pokazuje własny czujnik z SUPLA, panel poda jego odczyt. Mówiona odpowiedź wymaga syntezy mowy, bez niej widać ją tylko na ekranie.
 
 ### Własny serwer rozpoznawania mowy (zamiast Groq)

@@ -37,16 +37,19 @@ static const Rule WORDS[] = {      // cale slowa, ktorych nie obejmuja koncowki
   {"Łódź", "Łodzi"}, {"Bydgoszcz", "Bydgoszczy"}, {"Radom", "Radomiu"}, {"Bytom", "Bytomiu"}, {"Oświęcim", "Oświęcimiu"}, {"Gniezno", "Gnieźnie"}, {"Krosno", "Krośnie"},
   {"Jasło", "Jaśle"}, {"Wisła", "Wiśle"}, {"Zakopane", "Zakopanem"}, {"Sól", "Soli"}, {"Dwór", "Dworze"}, {"Golub", "Golubiu"}, {"Międzyzdroje", "Międzyzdrojach"},
   {"Limanowa", "Limanowej"}, {"Czeladź", "Czeladzi"}, {"Krasnystaw", "Krasnymstawie"}, {"Las", "Lesie"}, {"Miasto", "Mieście"}, {"Most", "Moście"}, {"Wieś", "Wsi"}, {"Lidzbark", "Lidzbarku"},
-  {"Białystok", "Białymstoku"}, {"Brześć", "Brześciu"}, {"Wiedeń", "Wiedniu"}, {"Oslo", "Oslo"}, {"Hel", "Helu"}, {"Brok", "Broku"}, {"Sucha", "Suchej"}, {"Jelcz", "Jelczu"}, {"Kowary", "Kowarach"}, {"Zdrój", "Zdroju"}};
+  {"Białystok", "Białymstoku"}, {"Brześć", "Brześciu"}, {"Wiedeń", "Wiedniu"}, {"Oslo", "Oslo"}, {"Hel", "Helu"}, {"Brok", "Broku"}, {"Sucha", "Suchej"}, {"Jelcz", "Jelczu"}, {"Kowary", "Kowarach"}, {"Zdrój", "Zdroju"}, {"Chodzież", "Chodzieży"}, {"Końskie", "Końskich"},
+  {"Łaziska", "Łaziskach"}, {"Leszczyny", "Leszczynach"}, {"Siemiatycze", "Siemiatyczach"}, {"Gołdap", "Gołdapi"}, {"Brzeszcze", "Brzeszczach"}, {"Pobiedziska", "Pobiedziskach"}, {"Wesoła", "Wesołej"}, {"Olesno", "Oleśnie"},
+  {"Zawadzkie", "Zawadzkiem"}, {"Kalwaria", "Kalwarii"}, {"Sofia", "Sofii"}, {"Kolonia", "Kolonii"}, {"Bolonia", "Bolonii"}, {"Marsylia", "Marsylii"}, {"Nicea", "Nicei"}, {"Antalya", "Antalyi"}, {"Tokio", "Tokio"},
+  {"Chicago", "Chicago"}, {"Toronto", "Toronto"}, {"Sydney", "Sydney"}, {"Monachium", "Monachium"}, {"Drezno", "Dreźnie"}, {"Frankfurt", "Frankfurcie"}};
 static const Rule ADJ[] = {        // przymiotniki w nazwach wielowyrazowych (i samodzielna "Biała")
   {"Nowa", "Nowej"}, {"Nowy", "Nowym"}, {"Stara", "Starej"}, {"Stary", "Starym"}, {"Biała", "Białej"}, {"Biały", "Białym"}, {"Wielka", "Wielkiej"}, {"Wielki", "Wielkim"},
   {"Mała", "Małej"}, {"Mały", "Małym"}, {"Zielona", "Zielonej"}, {"Stalowa", "Stalowej"}, {"Czarna", "Czarnej"}, {"Czarny", "Czarnym"}, {"Czerwona", "Czerwonej"}, {"Górna", "Górnej"},
   {"Górny", "Górnym"}, {"Dolna", "Dolnej"}, {"Dolny", "Dolnym"}, {"Jelenia", "Jeleniej"}, {"Górnicza", "Górniczej"}, {"Kamienna", "Kamiennej"}, {"Suchy", "Suchym"}, {"Długa", "Długiej"}, {"Wysoka", "Wysokiej"},
-  {"Dobre", "Dobrem"}, {"Kościelna", "Kościelnej"}, {"Królewska", "Królewskiej"}, {"Opatowska", "Opatowskiej"}, {"Święta", "Świętej"}};
+  {"Dobre", "Dobrym"}, {"Stare", "Starym"}, {"Nowe", "Nowym"}, {"Murowana", "Murowanej"}, {"Kościelna", "Kościelnej"}, {"Królewska", "Królewskiej"}, {"Opatowska", "Opatowskiej"}, {"Święta", "Świętej"}};
 static const Rule ENDS[] = {       // pierwsza pasujaca koncowka
   {"ice", "icach"}, {"yce", "ycach"}, {"ce", "cach"}, {"ki", "kach"}, {"gi", "gach"}, {"y", "ach"}, {"e", "u"},
   {"ko", "ku"}, {"go", "gu"}, {"cho", "chu"}, {"ło", "le"}, {"ro", "rze"}, {"sto", "ście"}, {"to", "cie"}, {"do", "dzie"}, {"co", "cu"}, {"lo", "lu"}, {"jo", "ju"}, {"o", "ie"},
-  {"ia", "i"}, {"ja", "i"}, {"la", "li"}, {"ła", "le"}, {"ra", "rze"}, {"ka", "ce"}, {"ga", "dze"}, {"da", "dzie"}, {"sta", "ście"}, {"ta", "cie"}, {"cha", "sze"}, {"ca", "cy"}, {"dza", "dzy"},
+  {"ia", "i"}, {"cja", "cji"}, {"ja", "i"}, {"la", "li"}, {"ła", "le"}, {"ra", "rze"}, {"ka", "ce"}, {"ga", "dze"}, {"da", "dzie"}, {"sta", "ście"}, {"ta", "cie"}, {"cha", "sze"}, {"ca", "cy"}, {"dza", "dzy"},
   {"cza", "czy"}, {"sza", "szy"}, {"rza", "rzy"}, {"ża", "ży"}, {"a", "ie"},
   {"ów", "owie"}, {"ław", "ławiu"}, {"ród", "rodzie"}, {"hód", "hodzie"}, {"órz", "orzu"}, {"niec", "ńcu"}, {"iec", "cu"}, {"ec", "cu"}, {"iek", "ku"}, {"ek", "ku"},
   {"ń", "niu"}, {"ść", "ściu"}, {"ć", "ciu"}, {"dź", "dziu"}, {"ź", "ziu"}, {"ś", "siu"}, {"ł", "le"}, {"st", "ście"}, {"t", "cie"}, {"d", "dzie"}, {"sz", "szu"}, {"cz", "czu"}, {"rz", "rzu"}, {"dz", "dzu"}, {"ch", "chu"},
@@ -69,6 +72,8 @@ static void locative(std::vector<string> &w, size_t i, const std::vector<string>
   bool many = i ? plural(orig[0]) : multi && plural(orig[1]) && !ends(orig[1], "ski") && !ends(orig[1], "cki") && !ends(orig[1], "dzki");
   if ((multi || s == "Biała") && whole(s, ADJ)) return;
   if (whole(s, WORDS)) return;
+  if (orig[0] == "Ostrów" && multi && orig[1] == "Mazowiecka" && !i) { s = "Ostrowi"; return; }
+  if (orig[0] == "Łaziska" && i) { swap(s, "e", "ych"); return; }
   if (orig[0] == "Wysokie" && multi) { swap(s, "ie", "iem"); return; }      // Wysokie Mazowieckie
   if (multi) {
     for (const char *k : {"sk", "ck", "dzk"}) {

@@ -7,6 +7,8 @@
 #include "weather_parse.h"
 #include "weather_say.h"
 #include "greeting.h"
+#include "place_find.h"
+#include "cities.h"
 #include "signals.h"
 #include <Arduino.h>
 #include "config.h"
@@ -376,6 +378,23 @@ int main() {
     CHECK(weatherParse("{\"current\":{\"temperature_2m\":1.0,\"weather_code\":95}}", w) && !w.range && w.day);
     { char t[12]; auto is = [&](int v, const char *e) { weatherTemp(t, sizeof(t), v); return !strcmp(t, e); };
       CHECK(is(55, "5,5") && is(50, "5,0") && is(-4, "-0,4") && is(0, "0,0") && is(-125, "-12,5") && is(301, "30,1")); }
+    { // miejscowosc w pytaniu o pogode
+      std::string rest; Place p;
+      auto f = [&](const char *s, const char *name, int day, int wd = 0) { p = Place(); PlaceResult r = placeFind(voiceNormalize(s).c_str(), p, rest); int d = weatherQuestion(rest.c_str(), wd);
+        bool ok = (!name ? r == PLACE_UNKNOWN : !*name ? r == PLACE_NONE : r == PLACE_OK && p.name == name) && d == day; if (!ok) printf("  %s -> %d %s %d\n", s, r, p.name.c_str(), d); return ok; };
+      CHECK(f("OK Supla, jaka będzie jutro pogoda w Warszawie?", "Warszawa", 1) && p.lat == 5223 && p.lon == 2101);
+      CHECK(f("OK Supla, jaka jest pogoda w Krakowie?", "Kraków", WQ_NOW) && f("OK Supla, jaka będzie w środę pogoda w Zakopanem", "Zakopane", 3) && f("OK Supla, jaka będzie pogoda w Gdańsku w sobotę", "Gdańsk", 6));
+      CHECK(f("OK Supla, jaka będzie jutro pogoda w Środzie Wielkopolskiej", "Środa Wielkopolska", 1) && f("OK Supla, jaka będzie pogoda w środę", "", 3) && f("OK Supla, jaka będzie jutro pogoda na Helu", "Hel", 1));
+      CHECK(f("OK Supla, jaka jest pogoda w Gorzowie", "Gorzów Wielkopolski", WQ_NOW) && f("OK Supla, jaka jest pogoda w Bielsku", "Bielsko-Biała", WQ_NOW) && f("OK Supla, jaka jest pogoda w Bielsku Podlaskim", "Bielsk Podlaski", WQ_NOW) && f("OK Supla, jaka jest pogoda w Nowym Dworze Mazowieckim", "Nowy Dwór Mazowiecki", WQ_NOW));
+      CHECK(f("OK Supla, jaka będzie jutro pogoda w Warszawe", "Warszawa", 1) && f("OK Supla, pogoda Wrocław jutro", "Wrocław", 1) && f("OK Supla, jaka będzie jutro pogoda w Paryżu", "Paryż", 1) && f("OK Supla, jutro w Jutrosinie jaka pogoda", "Jutrosin", 1));
+      CHECK(f("OK Supla, jaka jest pogoda", "", WQ_NOW) && f("OK Supla, pogoda na jutro", "", 1) && f("OK Supla, jaka będzie pogoda w ten weekend", "", WQ_WHEN) && f("OK Supla, jaka będzie jutro pogoda w Abrakadabrze", nullptr, 1) && f("OK Supla, jaka będzie jutro pogoda dla Warszawy", nullptr, 1));
+      static const char *const c[][2] = {{"Wenecja", "w Wenecji"}, {"Chodzież", "w Chodzieży"}, {"Dobre Miasto", "w Dobrym Mieście"}, {"Ostrów Mazowiecka", "w Ostrowi Mazowieckiej"}, {"Łaziska Górne", "w Łaziskach Górnych"}, {"Końskie", "w Końskich"}, {"Góra Kalwaria", "w Górze Kalwarii"},
+        {"Nicea", "w Nicei"}, {"Sofia", "w Sofii"}, {"Tokio", "w Tokio"}, {"Czerwionka-Leszczyny", "w Czerwionce-Leszczynach"}, {"Murowana Goślina", "w Murowanej Goślinie"}, {"Drezno", "w Dreźnie"}, {"Monachium", "w Monachium"}};
+      for (auto &x : c) { if (cityIn(x[0]) != x[1]) printf("  %s -> %s\n", x[0], cityIn(x[0]).c_str()); CHECK(cityIn(x[0]) == x[1]); }
+      int bad = 0, i = 0;      // kazda miejscowosc od 20 tys. znajduje sama siebie
+      for (const char *n = kCityNames; i < kCityBig; i++, n += strlen(n) + 1) { p = Place(); if (placeFind(("jaka jest pogoda " + foldPl(cityIn(n).c_str())).c_str(), p, rest) != PLACE_OK || p.name != n) { bad++; printf("  %s -> %s\n", n, p.name.c_str()); } }
+      CHECK(bad == 0);
+    }
     { // powitanie po ruchu rolety
       CHECK(greeting(0, 9, 32) == "Dzień dobry. Dziś mamy niedzielę, jest godzina 9:32." && greeting(2, 18, 5) == "Dobry wieczór. Dziś mamy wtorek, jest godzina 18:05.");
       ShutterWatch s; int n = 0; auto run = [&](std::initializer_list<int> p, uint8_t when = GREET_OPEN, bool once = false, int day = 1) { n = 0; for (int x : p) n += s.feed(7, x, when, once, day); return n; };

@@ -7,6 +7,7 @@
 #include "voice_alarm.h"
 #include "weather.h"
 #include "weather_say.h"
+#include "place_find.h"
 #include "alarms.h"
 #include "ota.h"
 #include <WiFi.h>
@@ -268,10 +269,14 @@ static void handleText(String text, uint32_t dt) {
     localtime_r(&now, &tmv);
     int q = weatherQuestion(heardAscii.c_str(), tmv.tm_wday);
     if (q != WQ_NONE) {
-      logf("glos: \"%s\" (%lu ms) -> pytanie o pogode (%d)", text.c_str(), (unsigned long)dt, q);
+      Place place;
+      std::string rest;
+      PlaceResult pr = placeFind(heardAscii.c_str(), place, rest);
+      q = pr == PLACE_UNKNOWN ? (int)WQ_WHERE : weatherQuestion(rest.c_str(), tmv.tm_wday);
+      logf("glos: \"%s\" (%lu ms) -> pytanie o pogode (%d) %s", text.c_str(), (unsigned long)dt, q, place.name.c_str());
       snprintf(lastResult, sizeof(lastResult), "pytanie o pogode");
       audioBeep(1200);
-      weatherAsk(q);
+      weatherAsk(q, pr == PLACE_OK ? &place : nullptr);
       return;
     }
   }
