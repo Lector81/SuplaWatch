@@ -5,6 +5,7 @@
 #include "alarm_book.h"
 #include "voice_alarm.h"
 #include "weather_parse.h"
+#include "printer_parse.h"
 #include "weather_say.h"
 #include "greeting.h"
 #include "place_find.h"
@@ -425,6 +426,30 @@ int main() {
       CHECK(weatherDays("{\"daily\":{\"time\":[]}}", d, 7) == 0 && weatherDays("", d, 7) == 0 && weatherDays(dj, d, 1) == 1);
     }
     CHECK(weatherIcon(0) == WX_CLEAR && weatherIcon(2) == WX_PARTLY && weatherIcon(48) == WX_FOG && weatherIcon(66) == WX_RAIN && weatherIcon(75) == WX_SNOW && weatherIcon(82) == WX_RAIN && weatherIcon(86) == WX_SNOW && weatherIcon(99) == WX_STORM);
+  }
+  {  // drukarki 3D: odpowiedz Bambu Lab Menager
+    const char *J = R"X({"czas":"2027-01-01 15:24:10","drukarki":[{"blad_druku":"0300_400C","czy_drukuje":true,"etap":"Pauza: koniec filamentu","filamenty":[{"aktywny":false,"kolor":"#F2F2EE","pozostalo_procent":78,"pusty":false,"slot":1,"typ":"PLA"},{"aktywny":true,"kolor":"#E2453C","pozostalo_procent":null,"pusty":false,"slot":2,"typ":"PETG"},{"aktywny":false,"kolor":"","pozostalo_procent":null,"pusty":true,"slot":3,"typ":""}],"hms":[{"kod":"HMS_0000_0001_0001_0007","waga":"krytyczny"}],"id":1,"nazwa":"Drukarka Żółta","nazwa_pliku":"Lampa_\"rodzinna\" \\ ślub 😀","online":true,"postep_procent":64,"pozostalo_minut":85,"przewidywany_koniec":"2027-01-01 16:49","status_pracy":"PAUSE","temp_dyszy":220.0,"temp_dyszy_cel":220.0,"temp_stolu":60.0,"temp_stolu_cel":60.0,"warstwa_aktualna":128,"warstwy_lacznie":200},{"blad_druku":"","czy_drukuje":false,"etap":"Bezczynna","filamenty":[],"hms":[],"id":2,"nazwa":"Druga","nazwa_pliku":"Oczekiwanie na kod","online":false,"postep_procent":0,"pozostalo_minut":0,"przewidywany_koniec":"","status_pracy":"OFFLINE","temp_dyszy":0,"temp_dyszy_cel":0,"temp_stolu":0,"temp_stolu_cel":0,"warstwa_aktualna":0,"warstwy_lacznie":0}]})X";
+    PrinterData p[3];
+    CHECK(printersParse(J, p, 3) == 2 && !strcmp(p[0].name, "Drukarka Żółta") && !strcmp(p[0].file, "Lampa \"rodzinna\" \\ ślub 😀") && !strcmp(p[0].stage, "Pauza: koniec filamentu"));
+    CHECK(p[0].state == PS_PAUSE && p[0].pct == 64 && p[0].minutes == 85 && p[0].layer == 128 && p[0].layers == 200 && p[0].nozzle == 220 && p[0].bedSet == 60 && strlen(p[0].end) == 5 && !strcmp(p[0].err, "0300_400C"));
+    CHECK(p[0].slots == 3 && !strcmp(p[0].slot[1].type, "PETG") && p[0].slot[1].active && p[0].slot[1].left == -1 && p[0].slot[0].left == 78 && p[0].slot[2].empty && p[0].slot[0].color == 0xF79D);
+    CHECK(p[1].state == PS_OFFLINE && !p[1].file[0] && p[1].slots == 0 && printersParse(J, p, 1) == 1);
+    std::string j = J;                       // ucieta odpowiedz nigdy nie przechodzi i nie czyta poza koniec
+    for (size_t i = 0; i < j.size(); i++) { std::string c = j.substr(0, i); char *b = strdup(c.c_str()); CHECK(printersParse(b, p, 3) == -1); free(b); }
+    CHECK(printersParse("{\"blad\":\"x\"}", p, 3) == -1 && printersParse("<html>", p, 3) == -1 && printersParse("{\"drukarki\":[]}", p, 3) == 0 && printersParse("{\"drukarki\":[1,null]}", p, 3) == 2);
+    char o[6]; jstr("\"\\u017b\\u00f3\\u0142w\"", o, sizeof(o)); CHECK(!strcmp(o, "Żó")); jstr("\"\\u01", o, sizeof(o)); CHECK(!o[0]);
+    PrinterData a = {}, b = {};
+    auto ev = [&](PrState x, PrState y, const char *st = "", const char *err = "") { a.state = x; b.state = y; strcpy(b.stage, st); strcpy(b.err, err); return printerEvent(a, b); };
+    CHECK(ev(PS_RUN, PS_FINISH) == PE_DONE && ev(PS_PAUSE, PS_FAILED) == PE_FAILED && ev(PS_IDLE, PS_FINISH) == PE_NONE && ev(PS_OFFLINE, PS_FINISH) == PE_NONE && ev(PS_RUN, PS_OFFLINE) == PE_NONE && ev(PS_FINISH, PS_FINISH) == PE_NONE);
+    CHECK(ev(PS_RUN, PS_PAUSE, "Pauza: koniec filamentu") == PE_PROBLEM && ev(PS_RUN, PS_PAUSE, "Pauza użytkownika") == PE_NONE && ev(PS_PAUSE, PS_PAUSE) == PE_NONE && ev(PS_RUN, PS_RUN, "", "0300_0001") == PE_PROBLEM);
+    strcpy(a.err, "0300_0001"); CHECK(ev(PS_RUN, PS_RUN, "", "0300_0001") == PE_NONE);
+    auto sh = [&](int m, PrState n, PrState l, uint32_t s, bool pin = false) { a.state = n; b.state = l; return printerShows(m, a, b, s, pin); };
+    CHECK(sh(0, PS_OFFLINE, PS_OFFLINE, 9999) && !sh(1, PS_OFFLINE, PS_OFFLINE, 0) && sh(1, PS_IDLE, PS_IDLE, 0) && sh(1, PS_OFFLINE, PS_IDLE, 59) && !sh(1, PS_OFFLINE, PS_IDLE, 60));
+    CHECK(!sh(2, PS_IDLE, PS_IDLE, 0) && sh(2, PS_PREPARE, PS_PREPARE, 0) && sh(2, PS_PAUSE, PS_PAUSE, 0) && !sh(2, PS_FAILED, PS_FAILED, 0) && sh(2, PS_FAILED, PS_FAILED, 0, true) && sh(2, PS_OFFLINE, PS_RUN, 30) && !sh(2, PS_OFFLINE, PS_RUN, 60) && !sh(2, PS_OFFLINE, PS_IDLE, 5));
+    char h[64]; uint16_t po = 0;
+    CHECK(printerAddr("192.168.1.10:8088", h, 64, po) && !strcmp(h, "192.168.1.10") && po == 8088 && printerAddr("http://menager.lan/monitor.json", h, 64, po) && !strcmp(h, "menager.lan") && po == 8088 && printerAddr("http://10.0.0.2:81/x", h, 64, po) && po == 81);
+    CHECK(!printerAddr("https://a.pl", h, 64, po) && !printerAddr("", h, 64, po) && !printerAddr("a b", h, 64, po) && !printerAddr("a:0", h, 64, po) && !printerAddr("a\r\nX", h, 64, po));
+    minutesText(h, 64, 59); CHECK(!strcmp(h, "59 min")); minutesText(h, 64, 125); CHECK(!strcmp(h, "2 h 05 min"));
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);
   return bad ? 1 : 0;

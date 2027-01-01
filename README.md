@@ -177,6 +177,18 @@ szyfrowania i zawiera tylko położenie miejscowości zaokrąglone do około kil
 Zamiast pogody z internetu możesz wybrać **własny termometr z SUPLA** („Skąd pobierać”). Wygaszacz pokazuje wtedy samą temperaturę i nazwę czujnika, bez ikony
 i opisu pogody, a panel łączy się z Open-Meteo tylko po pytaniu o pogodę głosem. Gdy czujnik jest niedostępny, widać napis „brak odczytu”.
 
+## Drukarki 3D Bambu Lab
+
+Panel może pokazywać stan drukarek z programu Bambu Lab Menager, który działa w sieci domowej (plik `/monitor.json`).
+
+1. Na stronie **Ekran i dźwięk**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. To adres w sieci domowej, bez `https`.
+2. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
+
+- Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku, przesunięcie w bok pokazuje filamenty, a gest od dołu wraca do listy.
+- Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka, panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
+- W czasie druku wygaszacz pokazuje postęp zamiast pogody.
+- Panel tylko odczytuje dane co 10 s, drukarką nie steruje. Pokazuje najwyżej trzy drukarki.
+
 ## Budzik i przypomnienia
 
 Na stronie **Budzik** dodasz do 10 budzików i przypomnień. Zaznacz dni tygodnia, w które mają się powtarzać, albo wybierz jeden dzień. Bez dni i daty zadziałają raz,

@@ -22,6 +22,7 @@
 #include "version.h"
 #include "voice.h"
 #include "weather.h"
+#include "printer.h"
 #include "weather_say.h"
 #include "greeting.h"
 #include "openwarn.h"
@@ -292,6 +293,59 @@ static void fillWarn(UiModel &m) {
   }
 }
 
+// ---- Drukarki 3D: powiadomienie o koncu wydruku i o problemie, do nacisniecia OK albo startu kolejnego wydruku ----
+static PrEvent prShown = PE_NONE;
+static PrinterData prData;
+static void printerAlertTick() {
+  printerTick();
+  if (uiPrinterOk()) prShown = PE_NONE;
+  static uint32_t seen = 0;
+  if (seen == printerRev()) return;
+  seen = printerRev();
+  PrinterData p;
+  for (int i = 0; prShown != PE_NONE && i < printerCount(); i++) {      // sprawa nieaktualna: drukuje dalej albo juz co innego
+    if (!printerGet(i, p) || strcmp(p.name, prData.name)) continue;
+    if (p.state == PS_PREPARE || (p.state == PS_RUN && !p.err[0])) prShown = PE_NONE;
+  }
+  if (!printerCount()) prShown = PE_NONE;
+  PrEvent e = printerTake(p);
+  if (e == PE_NONE || !cfg.prAlert) return;
+  prShown = e;
+  prData = p;
+  logf("drukarka %s: %s", p.name, e == PE_DONE ? "wydruk gotowy" : e == PE_FAILED ? "wydruk przerwany" : "problem");
+  if (quietNow()) return;
+  uiWake();
+  audioWarn(e == PE_DONE ? 0 : cfg.warnSound);
+  if (ttsReady()) audioWarnSay(e == PE_DONE ? "Wydruk gotowy." : e == PE_FAILED ? "Wydruk został przerwany." : "Drukarka czeka na Ciebie.");
+}
+
+static void printerPinTick() {
+  static PrEvent last = PE_NONE;
+  if (last == prShown) return;
+  last = prShown;
+  printerPin(prShown == PE_NONE ? nullptr : prData.name);
+}
+
+static void fillPrinter(UiModel &m) {
+  PrinterData p;
+  for (int i = 0; cfg.prSaver && !m.prOn && i < printerCount(); i++) {
+    if (!printerGet(i, p) || (p.state != PS_RUN && p.state != PS_PAUSE)) continue;
+    char t[24];
+    minutesText(t, sizeof(t), p.minutes);
+    m.prOn = true;
+    m.prPct = p.pct;
+    m.prLeft = p.state == PS_PAUSE ? "pauza" : t;
+    m.prEnd = p.end[0] ? String("koniec ") + p.end : String();
+    m.prFile = p.file[0] ? p.file : p.name;
+  }
+  m.prEvent = prShown;
+  if (prShown == PE_NONE) return;
+  m.prName = prData.name;
+  m.prWhat = prData.file[0] ? prData.file : "Wydruk";
+  if (prShown == PE_PROBLEM) m.prNote = prData.state == PS_PAUSE && prData.stage[0] ? String(prData.stage) : String("błąd ") + prData.err;
+  else if (prShown == PE_FAILED) m.prNote = String("przy ") + (int)prData.pct + "%";
+}
+
 // BOOT: krotko = strona aktualizacji (ponownie = powrot), 10 s = odblokowanie zmiany hasla do strony (webAllowReset),
 // 20 s = skasowanie wszystkich ustawien
 static uint32_t resetShownAt = 0;                    // kiedy puszczono klawisz po odblokowaniu zmiany hasla
@@ -424,6 +478,7 @@ static void render() {
   else if (millis() - since >= (waiting ? 2000u : 3000u)) { waiting = !waiting; since = 0; }
   m.showStatus = waiting;
   fillWarn(m);
+  fillPrinter(m);
   uiRender(m);
 }
 
@@ -455,6 +510,8 @@ void loop() {
   notifyChanges();
   alarmsTick();
   warnTick();
+  printerAlertTick();
+  printerPinTick();
   prepareSpeech();
   historyTick();
   weatherTick();

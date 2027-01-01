@@ -8,6 +8,7 @@
 #include "version.h"
 #include <time.h>
 #include "touchlist.h"
+#include "printer.h"
 #include <Arduino_GFX_Library.h>
 #include "pl_fonts.h"
 
@@ -202,7 +203,7 @@ static int shownScroll = -1, shownPressed = -1, shownProgress = 0;
 static uint32_t lastFrame = 0;
 
 // Osobny ekran kanalu (dotkniecie na liscie): sterowanie wg funkcji, termostat albo wykres temperatury
-enum View : uint8_t { V_LIST, V_CONTROL, V_HVAC, V_CHART };
+enum View : uint8_t { V_LIST, V_CONTROL, V_HVAC, V_CHART, V_PRINTER };
 static View view = V_LIST;
 static int viewCh = 0;
 static uint32_t chartId = 0;             // kanal, ktorego historie pokazuje wykres
@@ -228,11 +229,12 @@ static uint16_t stateColor(const SuplaUsed &u) {
   return u.known && !u.state[0] ? C_WHITE : C_GREY;
 }
 
+static int prN = 0, prIdx[MAX_PRINTERS];  // ile drukarek jest na poczatku listy (przed kanalami) i ktore to
 static void drawCard(int i, int y) {
   SuplaUsed u;
   if (!suplaUsedGet(i, u)) return;
-  bool held = list.pressed() == i && holdable(u);
-  bool tapped = list.pressed() == i && u.known && u.screen && shownProgress > 0;   // kanal z osobnym ekranem tylko sie podswietla
+  bool held = list.pressed() == i + prN && holdable(u);
+  bool tapped = list.pressed() == i + prN && u.known && u.screen && shownProgress > 0;   // kanal z osobnym ekranem tylko sie podswietla
   roundRect(8, y, 224, CARD_H, 10, tapped ? C_TOAST : C_CARD, held ? 224 * shownProgress / 100 : 0, C_HOLD);
   mask(kIcons[u.icon], 16, y + 8, stateColor(u));
   const int tx = 72, tw = 152;
@@ -251,10 +253,129 @@ static void drawCard(int i, int y) {
   }
 }
 
+static void mask2x(const Mask &m, int x, int y, uint16_t c);
+static void homeBar();
+// ---------------- Drukarki 3D ----------------
+static int prPage = 0;                   // ekran drukarki: 0 = wydruk, 1 = filament
+static uint32_t prSeen = 0;
+
+static const char *printerWord(const PrinterData &p) {
+  switch (p.state) {
+    case PS_OFFLINE: return "offline";
+    case PS_PREPARE: return "przygotowanie";
+    case PS_RUN: return "drukuje";
+    case PS_PAUSE: return "wstrzymana";
+    case PS_FINISH: return "gotowe";
+    case PS_FAILED: return "przerwany";
+    default: return "bezczynna";
+  }
+}
+static uint16_t printerColor(const PrinterData &p) {
+  if (p.state == PS_OFFLINE) return C_GREY;
+  if (p.state == PS_FAILED || p.state == PS_PAUSE || (p.printing() && p.err[0])) return C_RED;
+  return p.state == PS_PREPARE ? C_ORANGE : p.state == PS_RUN ? C_CYAN : p.state == PS_FINISH ? C_GREEN : C_WHITE;
+}
+static void progressBar(int x, int y, int w, int h, int pct, uint16_t c) {
+  roundRect(x, y, w, h, h / 2, C_TOAST);
+  if (pct > 0) roundRect(x, y, h + (w - h) * pct / 100, h, h / 2, c);
+}
+
+static void drawPrinterCard(int i, int y) {
+  PrinterData p;
+  bool ok = printerGet(prIdx[i], p);
+  uint16_t c = ok ? printerColor(p) : C_GREY;
+  roundRect(8, y, 224, CARD_H, 10, list.pressed() == i && shownProgress > 0 ? C_TOAST : C_CARD);
+  mask(kIcons[IC_PRINTER], 16, y + 8, c);
+  const int tx = 72, tw = 152;
+  text(tx, y + 23, kFontM, C_WHITE, ok ? p.name : "Drukarka 3D", tw);
+  if (!ok) { text(tx, y + 45, kFontM, C_GREY, *printerError() ? "brak danych" : "łączenie...", tw); return; }
+  if (p.state == PS_RUN || (p.state == PS_PAUSE && p.pct)) {
+    char t[32], m[16];
+    minutesText(m, sizeof(m), p.minutes);
+    snprintf(t, sizeof(t), "%d%%, %s", p.pct, p.state == PS_PAUSE ? "pauza" : m);
+    text(tx, y + 43, kFontM, c, t, tw);
+    progressBar(tx, y + 49, tw - 4, 6, p.pct, c);
+  } else text(tx, y + 45, kFontM, c, printerWord(p), tw);
+}
+
+// Liczba z ikon cyfr i znak procentu, wysrodkowane w xc
+static void bigPercent(const Mask *set, const GFXfont &f, int xc, int y, int v, uint16_t c) {
+  char t[8];
+  snprintf(t, sizeof(t), "%d", v);
+  int w = widthOf(f, "%") + 4;
+  for (const char *q = t; *q; q++) w += set[*q - '0'].w;
+  int x = xc - w / 2;
+  for (const char *q = t; *q; q++) { const Mask &m = set[*q - '0']; mask(m, x, y, c); x += m.w; }
+  text(x + 4, y + set[0].h - 4, f, c, "%");
+}
+
+static void tempCard(int x, const char *label, int now, int set) {
+  char t[16];
+  roundRect(x, 206, 106, 50, 10, C_CARD);
+  text(x + 10, 222, kFontS, C_GREY, label);
+  if (set > 0) { snprintf(t, sizeof(t), "cel %d°", set); text(x + 96 - widthOf(kFontS, t), 222, kFontS, C_ORANGE, t); }
+  snprintf(t, sizeof(t), "%d°", now);
+  text(x + (106 - widthOf(kFontL, t)) / 2, 249, kFontL, C_WHITE, t);
+}
+
+static void drawPrinter() {
+  PrinterData p;
+  if (!printerGet(viewCh, p)) {
+    mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 52, C_GREY);
+    textC(176, kFontM, C_WHITE, *printerError() ? "Brak danych" : "Łączenie...");
+    String l[3];
+    int n = wrapLines(printerError(), 212, kFontS, l, 3);
+    for (int i = 0; i < n; i++) textC(200 + i * 16, kFontS, C_GREY, l[i].c_str());
+    homeBar();
+    return;
+  }
+  uint16_t c = printerColor(p);
+  if (prPage == 1) {
+    for (int i = 0; i < p.slots; i++) {
+      const PrSlot &s = p.slot[i];
+      int y = 40 + i * 54;
+      roundRect(8, y, 224, 48, 10, s.active ? C_HOLD : C_CARD);
+      if (!s.empty) { roundRect(18, y + 11, 26, 26, 13, C_GREY); roundRect(19, y + 12, 24, 24, 12, s.color); }
+      char t[24], v[24];
+      snprintf(t, sizeof(t), "%d. %s", i + 1, s.empty ? "pusty" : s.type);
+      if (s.empty || s.left < 0) snprintf(v, sizeof(v), "%s", s.empty ? "" : "ilość nieznana");
+      else snprintf(v, sizeof(v), "%d%%", s.left);
+      const GFXfont &f = s.left < 0 ? kFontS : kFontM;
+      int vw = widthOf(f, v);
+      text(56, y + 30, kFontM, s.empty ? C_GREY : C_WHITE, t, 168 - vw);
+      text(222 - vw, y + 30, f, s.active ? C_WHITE : C_GREY, v);
+    }
+  } else {
+    char t[64], m[16];
+    textC(54, kFontM, C_GREY, p.state == PS_OFFLINE ? "" : p.file);
+    if (p.state == PS_RUN || (p.state == PS_PAUSE && p.pct)) {
+      bigPercent(kTempBig, kFontL, 120, 66, p.pct, C_WHITE);
+      progressBar(20, 138, 200, 12, p.pct, c);
+      bool bad = p.state == PS_PAUSE || p.err[0];
+      minutesText(m, sizeof(m), p.minutes);
+      snprintf(t, sizeof(t), "jeszcze %s", m);
+      if (bad) textC(174, kFontM, C_RED, p.state == PS_PAUSE ? p.stage : (snprintf(t, sizeof(t), "błąd %s", p.err), t));
+      else textC(174, kFontM, C_WHITE, t);
+      if (p.end[0] && p.layers) snprintf(t, sizeof(t), "koniec %s, warstwa %d/%d", p.end, p.layer, p.layers);
+      else if (p.end[0]) snprintf(t, sizeof(t), "koniec %s", p.end);
+      else if (p.layers) snprintf(t, sizeof(t), "warstwa %d z %d", p.layer, p.layers);
+      else t[0] = 0;
+      textC(194, kFontS, C_GREY, t);
+    } else {
+      mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 64, c);
+      textC(180, kFontL, c, p.state == PS_PREPARE ? "przygotowanie" : p.state == PS_FAILED ? "druk przerwany" : p.state == PS_FINISH ? "wydruk gotowy" : printerWord(p));
+      if (p.state == PS_PREPARE) textC(198, kFontS, C_WHITE, p.stage);
+    }
+    if (p.state != PS_OFFLINE) { tempCard(8, "Dysza", p.nozzle, p.nozzleSet); tempCard(126, "Stół", p.bed, p.bedSet); }
+  }
+  if (p.slots) for (int i = 0; i < 2; i++) roundRect(111 + i * 12, 263, 6, 6, 3, i == prPage ? C_WHITE : C_GREY);
+  homeBar();
+}
+
 static bool toastOn() { return toast.length() && millis() - toastAt < TOAST_MS; }
 
 static void drawList() {
-  if (list.count == 0) {
+  if (!cfg.chCount && !prN) {
     String l[8];
     int n = wrapLines(cur.empty, 200, kFontM, l, 8);
     for (int i = 0; i < n; i++) textC(HEAD_H + 90 + (i * 2 - n) * 11, kFontM, C_WHITE, l[i].c_str());
@@ -262,7 +383,7 @@ static void drawList() {
   int sc = list.scroll();
   for (int i = 0; i < list.count; i++) {
     int y = list.top + i * list.pitch - sc;
-    if (y + CARD_H > sTop && y < sBot) drawCard(i, y);
+    if (y + CARD_H > sTop && y < sBot) { if (i < prN) drawPrinterCard(i, y); else drawCard(i - prN, y); }
   }
   if (alarms.n) homeBar();      // z dolu mozna wysunac liste budzikow
   if (list.maxScroll() > 0) {   // wskaznik polozenia na liscie
@@ -621,6 +742,11 @@ static void drawHead() {
     for (int i = 0; i < n; i++) textC(n > 1 ? 15 + i * 16 : 23, kFontM, C_WHITE, l[i].c_str());
     return;
   }
+  if (view == V_PRINTER) {
+    PrinterData p;
+    textC(25, kFontM, C_WHITE, printerGet(viewCh, p) ? p.name : "Drukarka 3D");
+    return;
+  }
   if (view != V_LIST) {
     SuplaUsed u;
     suplaUsedGet(viewCh, u);
@@ -768,7 +894,7 @@ static void drawUpdPage() {
 }
 
 // ---------------- Wysuwane z dolu: ostrzezenie o otwarciu, dzwoniacy budzik lub przypomnienie, lista budzikow ----------------
-enum Sheet : uint8_t { SH_WARN, SH_RING, SH_LIST };
+enum Sheet : uint8_t { SH_WARN, SH_RING, SH_PRINT, SH_LIST };
 static Sheet sheet = SH_WARN;            // co jest na wysuwanym ekranie
 static bool listOpen = false;            // lista budzikow wysunieta gestem
 static uint32_t listAt = 0, sheetRev = 0;
@@ -785,6 +911,11 @@ static UiModel::Warn warnRow[3];         // tresc zostaje na czas zjezdzania w d
 static int warnRows = 0;
 static const int WB_Y = 224, WB_H = 52;  // klawisz
 bool uiWarnTouched() { bool t = warnTouched; warnTouched = false; return t; }
+
+static bool prOk = false;                // nacisnieto OK na powiadomieniu o wydruku
+static PrEvent prEv = PE_NONE;           // tresc zostaje na czas zjezdzania
+static String prName, prWhat, prNote;
+bool uiPrinterOk() { bool t = prOk; prOk = false; return t; }
 
 static int sheetKeys() { return sheet == SH_RING ? 2 : 1; }
 static void sheetButton(int i, int n, const char *label) {
@@ -813,6 +944,19 @@ static void drawWarn() {
     }
   }
   sheetButton(0, 1, "Wycisz");
+}
+
+static void drawPrintSheet() {
+  uint16_t c = prEv == PE_DONE ? C_GREEN : C_RED;
+  fillRect(0, 0, W, 36, c);
+  textC(24, kFontM, C_BLACK, prEv == PE_DONE ? "Wydruk gotowy" : prEv == PE_FAILED ? "Wydruk przerwany" : "Drukarka czeka");
+  mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 44, c);
+  String l[2];
+  int n = wrapLines(prWhat, 220, kFontM, l, 2);
+  for (int i = 0; i < n; i++) textC(154 + i * 19, kFontM, C_WHITE, l[i].c_str());
+  textC(n > 1 ? 195 : 178, kFontS, C_GREY, prName.c_str());
+  textC(n > 1 ? 213 : 200, kFontS, C_WHITE, prNote.c_str());
+  sheetButton(0, 1, "OK");
 }
 
 static void digit7(int x, int y, int d);
@@ -867,7 +1011,7 @@ static void drawAlarms() {
   fillRect(0, AL_Y + AL_H, W, H - AL_Y - AL_H, C_BLACK);
   sheetButton(0, 1, "Zamknij");
 }
-static void drawSheet() { if (sheet == SH_RING) drawRing(); else if (sheet == SH_LIST) drawAlarms(); else drawWarn(); }
+static void drawSheet() { if (sheet == SH_RING) drawRing(); else if (sheet == SH_LIST) drawAlarms(); else if (sheet == SH_PRINT) drawPrintSheet(); else drawWarn(); }
 
 // Przejmuje tresc z danych ekranu; false = nic sie nie zmienilo
 static bool takeWarn(const UiModel &m) {
@@ -900,6 +1044,7 @@ static void drawBody() {
   if (view == V_LIST) drawList();
   else if (view == V_CONTROL) drawControl();
   else if (view == V_HVAC) drawHvac();
+  else if (view == V_PRINTER) drawPrinter();
   else drawChart();
 }
 // To, co jest pod spodem wysuwanego ekranu, dla jednego paska (nie przekracza granicy HEAD_H)
@@ -963,7 +1108,7 @@ static void digit7(int x, int y, int d) {
     }
   }
 }
-static int clockY() { return cur.wxOn ? CK_Y1 : CK_Y2; }
+static int clockY() { return cur.wxOn || cur.prOn ? CK_Y1 : CK_Y2; }
 static void drawDigits(int y, bool steady) {
   static const int X[] = {13, 65, 0, 129, 181};
   for (int i = 0; i < 5; i++) {
@@ -986,9 +1131,18 @@ static void drawTemp(const Mask *set, int x, int y, int t10) {
   for (const char *p = t; *p; p++) { const Mask &m = glyph(*p); mask(m, x, y, C_WHITE); x += m.w; }
   mask(set[11], x, y, C_WHITE);
 }
+static void textC2(int xc, int y, const GFXfont &f, uint16_t c, const char *s) { text(xc - widthOf(f, s) / 2, y, f, c, s); }
 static void drawSaver() {
   textC(clockY() - 18, widthOf(kFontM, cur.date.c_str()) > W - 24 ? kFontS : kFontM, C_WHITE, cur.date.c_str());
   drawClock();
+  if (cur.prOn) {          // trwa wydruk: postep zamiast pogody
+    bigPercent(kTempDigits, kFontM, 62, 158, cur.prPct, C_WHITE);
+    textC2(170, 174, kFontM, C_WHITE, cur.prLeft.c_str());
+    textC2(170, 194, kFontS, C_GREY, cur.prEnd.c_str());
+    progressBar(20, 212, 200, 10, cur.prPct, C_CYAN);
+    textC(244, kFontM, C_GREY, cur.prFile.c_str());
+    return;
+  }
   if (!cur.wxOn) return;
   const WeatherData &w = cur.wx;
   if (cur.wxSensor) {      // czujnik SUPLA: sama temperatura i nazwa
@@ -1018,7 +1172,7 @@ static void drawSaver() {
   textC(262, kFontM, C_GREY, cur.city.c_str());
 }
 static bool sameSaver(const UiModel &a, const UiModel &b) {
-  return a.clock == b.clock && a.date == b.date && a.city == b.city && a.wxOn == b.wxOn && a.wxSensor == b.wxSensor && a.wxOk == b.wxOk &&
+  return a.clock == b.clock && a.date == b.date && a.city == b.city && a.prOn == b.prOn && (!a.prOn || (a.prPct == b.prPct && a.prLeft == b.prLeft && a.prFile == b.prFile && a.prEnd == b.prEnd)) && a.wxOn == b.wxOn && a.wxSensor == b.wxSensor && a.wxOk == b.wxOk &&
          (!a.wxOn || (a.wx.temp10 == b.wx.temp10 && a.wx.code == b.wx.code && a.wx.day == b.wx.day && a.wx.range == b.wx.range && a.wx.lo == b.wx.lo && a.wx.hi == b.wx.hi));
 }
 static void paintSaver() {
@@ -1072,7 +1226,7 @@ void uiRender(const UiModel &m) {
   }
   int ring = alarms.ringing();
   if (!alarms.n) listOpen = false;
-  Sheet want = ring >= 0 ? SH_RING : m.warnCount > 0 && !m.showStatus ? SH_WARN : SH_LIST;
+  Sheet want = ring >= 0 ? SH_RING : m.warnCount > 0 && !m.showStatus ? SH_WARN : m.prEvent != PE_NONE && !m.showStatus ? SH_PRINT : SH_LIST;
   bool show = want != SH_LIST || (listOpen && !m.showStatus);
   if (show && want != SH_LIST) listOpen = false;
   if (show && !m.showStatus && (saver || saverTo)) saverActivity();      // najpierw wygaszacz zjezdza w lewo
@@ -1081,10 +1235,14 @@ void uiRender(const UiModel &m) {
     bool diff = want != sheet || sheetRev != alarms.rev || (want == SH_RING && m.clock != cur.clock);
     if (want == SH_WARN) diff = takeWarn(m) || want != sheet;
     if (want == SH_RING) ringRow = alarms.a[ring];
+    if (want == SH_PRINT) {
+      diff = want != sheet || prEv != m.prEvent || prWhat != m.prWhat || prNote != m.prNote || prName != m.prName;
+      prEv = m.prEvent; prName = m.prName; prWhat = m.prWhat; prNote = m.prNote;
+    }
     sheetRev = alarms.rev;
     cur = m;
     first = false;
-    if (!warnOn || want != sheet) { warnArmed = warnTouched = false; warnBtn = -1; ringKey = 0; }
+    if (!warnOn || want != sheet) { warnArmed = warnTouched = prOk = false; warnBtn = -1; ringKey = 0; }
     sheet = want;
     if (!warnOn) warnOn = true;
     else if (diff && warnY == H) paint(0, H, drawSheet);
@@ -1102,7 +1260,10 @@ void uiRender(const UiModel &m) {
   if (seenRev != suplaStatus.rev && statesChanged()) saverActivity();
   if (!sameSaver(m, cur)) saverDirty = true;
   if (sheetRev != alarms.rev) { sheetRev = alarms.rev; dirtyList = true; }      // uchwyt listy budzikow na dole
-  bool body = mode || m.linkColor != cur.linkColor || m.empty != cur.empty || seenRev != suplaStatus.rev;
+  bool prDiff = prSeen != printerRev();
+  prSeen = printerRev();
+  bool body = mode || prDiff || m.linkColor != cur.linkColor || m.empty != cur.empty || seenRev != suplaStatus.rev;
+  uint32_t seenRev0 = seenRev;
   cur = m;
   first = false;
   seenRev = suplaStatus.rev;
@@ -1111,7 +1272,7 @@ void uiRender(const UiModel &m) {
     dirtyList = dirtyHead = true;   // po powrocie do listy narysuj ja od nowa
     return;
   }
-  if (body && view == V_CHART) loadChart();
+  if (body && view == V_CHART && (!prDiff || mode || seenRev0 != suplaStatus.rev)) loadChart();
   if (curtain == H && status) paintCurtain();      // dane na rozwinietym ekranie stanu
   dirtyHead |= head || (body && view != V_LIST);
   dirtyList |= body;
@@ -1210,6 +1371,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if (warnBtn >= 0) {
         if (sheet == SH_WARN) warnTouched = true;        // glowna petla wycisza, a potem znika tresc
         else if (sheet == SH_RING) ringKey = warnBtn + 1;
+        else if (sheet == SH_PRINT) prOk = true;
         else listOpen = warnOn = false;
       }
       warnBtn = -1;
@@ -1318,26 +1480,41 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     if (pull) { pass = false; }     // dotkniecie naglowka nie przewija listy
     if (curtainDone) { if (pass) pass = false; else curtainDone = down; }
   }
-  if (list.count != cfg.chCount) { list.count = cfg.chCount; list.layoutChanged(); }
+  static uint32_t prAt = 0;
+  bool moved = false;
+  if (now - prAt >= 250) {                          // ktore drukarki pokazac
+    prAt = now;
+    int n = 0;
+    for (int i = 0; i < printerCount() && n < MAX_PRINTERS; i++) if (printerVisible(i)) { moved |= n >= prN || prIdx[n] != i; prIdx[n++] = i; }
+    moved |= n != prN;
+    prN = n;
+  }
+  if (moved || list.count != cfg.chCount + prN) {
+    if (moved) list.block();                        // pozycje sie przesuwaja: palec na liscie niczym nie steruje
+    list.count = cfg.chCount + prN;
+    list.layoutChanged();
+    dirtyList = true;
+  }
   bool act = false;
   static bool wasDown = false, blocked = false;     // blocked: palec, ktory otworzyl ekran, musi sie najpierw oderwac
   if (view == V_LIST) {
     int fired = list.update(pass, y, now);
     int hit = fired >= 0 ? fired : list.tapped;
     SuplaUsed u;
-    if (hit >= 0 && suplaUsedGet(hit, u)) {
-      if (u.known && u.screen) { openView(viewFor(u), hit); blocked = down; }
-      else if (fired >= 0 && holdable(u)) { out = {fired, OP_HOLD, 0}; act = true; }
+    if (hit >= 0 && hit < prN) { prPage = 0; openView(V_PRINTER, prIdx[hit]); blocked = down; }
+    else if (hit >= 0 && suplaUsedGet(hit - prN, u)) {
+      if (u.known && u.screen) { openView(viewFor(u), hit - prN); blocked = down; }
+      else if (fired >= 0 && holdable(u)) { out = {fired - prN, OP_HOLD, 0}; act = true; }
     }
   } else {
     bool d = pass && !blocked, edge = d && !wasDown;
-    static int startY = 0, lastY = 0;
+    static int startY = 0, lastY = 0, startX = 0, lastX = 0;
     static bool swiped = false;
     if (!down) blocked = false;
     if (pass) viewTouchAt = now;
-    if (edge) { startY = y; swiped = false; }
+    if (edge) { startY = y; startX = lastX = x; swiped = false; }
     if (d && !edge && abs(y - lastY) > 100) { startY = y; swiped = false; }      // skok wspolrzednych to nie ruch palca
-    if (d) lastY = y;
+    if (d) { lastY = y; lastX = x; }
     if (d && startY >= 200 && startY - y >= 60) swiped = true;      // gest powrotu: od dolu ekranu do gory
     bool leave = !d && wasDown && swiped, wasD = wasDown;
     wasDown = d;
@@ -1348,6 +1525,14 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
         chRev = historyRev() - 1;
       }
       if (chRev != historyRev()) { loadChart(); dirtyList = true; }
+    } else if (view == V_PRINTER) {                                  // przesuniecie w bok albo dotkniecie: druga strona
+      PrinterData p;
+      bool two = printerGet(viewCh, p) && p.slots;
+      if (!two && prPage) { prPage = 0; dirtyList = true; }
+      if (!d && wasD && !swiped && two && abs(lastY - startY) < 40) {
+        int dx = lastX - startX, to = abs(dx) < 14 && abs(lastY - startY) < 14 ? !prPage : dx <= -40 ? 1 : dx >= 40 ? 0 : prPage;
+        if (to != prPage) { prPage = to; dirtyList = true; }
+      }
     } else act = controlTouch(d, edge, swiped, x, y, now, out);
     SuplaUsed u;
     bool onTemp = headTap || (!d && wasD && !swiped && abs(lastY - startY) < 24 && startY < TP_Y - 4);       // caly pas nad przyciskami - i +

@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include "supla_api.h"
 #include "weather_parse.h"
+#include "printer_parse.h"
 
 #define C_BLACK 0x0000
 #define C_WHITE 0xFFFF
@@ -41,6 +42,12 @@ struct UiModel {
   bool wxSensor = false, wxOk = false;   // temperatura z czujnika SUPLA: samo wx.temp10 i nazwa w city; wxOk = jest odczyt
   bool wxOn = false;
   WeatherData wx;
+  // Drukarka 3D: postep na wygaszaczu i powiadomienie wysuwane z dolu (prEvent != PE_NONE)
+  bool prOn = false;
+  uint8_t prPct = 0;
+  String prLeft, prFile, prEnd;
+  PrEvent prEvent = PE_NONE;
+  String prName, prWhat, prNote;
 };
 
 void uiBegin();
@@ -52,6 +59,7 @@ void uiShowUpdate(bool on);                // strona aktualizacji (klawisz BOOT)
 bool uiUpdateOpen();
 int uiRingKey();                           // klawisz na dzwoniacym budziku: 0 = nic, 1 = drzemka, 2 = wylacz
 int uiAlarmTapped();                       // dotknieta pozycja na liscie budzikow albo -1
+bool uiPrinterOk();                        // nacisnieto "OK" na powiadomieniu o wydruku
 bool uiWarnTouched();                      // nacisnieto klawisz "Wycisz" (raz po kazdym nacisnieciu)
 void uiSettingsChanged(bool light);        // ustawienia, ktore nie ruszaja listy: ekran i wygaszacz zostaja; light = zmieniono jasnosc, rozjasnij
 void uiWake();                             // rozjasnij ekran

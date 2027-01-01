@@ -53,6 +53,10 @@ struct Config {
   uint8_t greetWhen = 1;    // GREET_OPEN | GREET_CLOSED
   bool greetOnce = true;    // tylko pierwszy raz danego dnia
   uint32_t wxChan = 0;      // termometr SUPLA zamiast pogody z internetu, 0 = Open-Meteo
+  String prAddr;            // Bambu Lab Menager w sieci lokalnej, np. 192.168.1.10:8088 (puste = bez drukarek, printer.h)
+  uint8_t prShow = 1;       // karta na liscie: 0 = zawsze, 1 = gdy drukarka jest wlaczona, 2 = tylko podczas druku (PrShow)
+  bool prSaver = true;      // postep wydruku na wygaszaczu zamiast pogody
+  bool prAlert = true;      // powiadomienie o koncu i problemach z wydrukiem
   uint8_t chartDays = 7;    // wykres temperatury: 1, 7 albo 30 dni
   bool setupDone = false;   // panel polaczyl sie juz kiedys z SUPLA - strona pokazuje wszystkie ustawienia
   bool touchAct = true;     // przytrzymanie kanalu na ekranie wykonuje akcje (wylaczone = tylko przewijanie i podglad)

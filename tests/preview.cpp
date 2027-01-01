@@ -11,6 +11,17 @@ uint16_t screen[284][240];
 Config cfg;
 SuplaStatus suplaStatus = {SL_OK, 0, 0, 1, ""};
 
+#include "printer.h"
+static PrinterData pd[2];
+static int pn = 0;
+static bool pvis[2] = {true, true};
+static uint32_t prv = 1;
+int printerCount() { return pn; }
+uint32_t printerRev() { return prv; }
+const char *printerError() { return ""; }
+bool printerVisible(int i) { return pvis[i]; }
+bool printerGet(int i, PrinterData &p) { if (i < 0 || i >= pn) return false; p = pd[i]; return true; }
+
 struct Demo { int func; const char *name; uint8_t v0; int sub0, sub1; bool online, sensor; };
 int viewIndex();
 int curtainShown();
@@ -268,6 +279,30 @@ int main() {
     cfg.saverSec = 10; uiConfigChanged(); run(12000); alarms.a[0].due = true; alarms.rev++; run(900); tap(60, 250); say("budzik na wygaszaczu", uiRingKey() == 1); alarms.a[0].due = false; alarms.rev++; run(600); cfg.saverSec = 0;
     up(278); alarms.a[0].due = true; alarms.rev++; run(400); save("b_z_listy.ppm"); alarms.a[0].due = false; alarms.rev++; run(500); say("budzik zastepuje otwarta liste", same());
     uiShowUpdate(true); run(300); alarms.a[0].due = true; alarms.rev++; run(300); uiShowUpdate(false); run(900); tap(180, 250); say("po stronie aktualizacji budzik czeka", uiRingKey() == 2); alarms.a[0].due = false; alarms.n = 0; alarms.rev++; run(900);
+  }
+  {  // drukarki 3D na poczatku listy
+    run(6000); uiRender(m); run(300); static uint16_t before[284][240]; memcpy(before, screen, sizeof(screen));
+    auto same = [&] { return !memcmp(before, screen, sizeof(screen)); };
+    auto fling = [&](int from, int to) { tx = from; int st = from < to ? 12 : -12; for (; (to - tx) * st > 0; tx += st) run(10, true, 150); run(200); };
+    PrinterData &p = pd[0];
+    strcpy(p.name, "Bambu Lab A1"); strcpy(p.file, "Lampa rodzinna"); strcpy(p.end, "20:17"); p.state = PS_RUN; p.pct = 64; p.minutes = 85; p.layer = 128; p.layers = 200; p.nozzle = p.nozzleSet = 220; p.bed = p.bedSet = 60; p.slots = 4;
+    p.slot[0] = {"PLA", 0xF79D, 78, false, false}; p.slot[1] = {"PLA", 0xE227, 45, true, false}; p.slot[2] = {"PETG", 0xE5C7, -1, false, false}; p.slot[3] = {"", 0, -1, false, true};
+    pd[1] = p; strcpy(pd[1].name, "Druga drukarka w garażu"); pd[1].state = PS_IDLE; pd[1].slots = 0;
+    pn = 1; prv++; run(600); save("d_lista.ppm"); say("karta drukarki na liscie", !same());
+    q = tap(120, 70); run(200); say("dotkniecie otwiera drukarke i niczym nie steruje", viewIndex() == 0 && q.used == -1); save("d_wydruk.ppm");
+    static uint16_t v1[284][240]; memcpy(v1, screen, sizeof(v1)); auto page1 = [&] { return !memcmp(v1, screen, sizeof(v1)); };
+    fling(180, 60); save("d_filament.ppm"); say("gest w lewo: filament", !page1() && viewIndex() == 0); fling(60, 180); say("gest w prawo: wydruk", page1()); tap(120, 150); say("dotkniecie przelacza strone", !page1()); tap(120, 150); say("i z powrotem", page1());
+    back(); say("gest z dolu wraca do listy", viewIndex() < 0);
+    lastAct = {-1, OP_HOLD, 0}; tx = 120; run(1300, true, 70); run(60); say("przytrzymanie drukarki nic nie wysyla", lastAct.used == -1 && viewIndex() == 0); back();
+    { int sc = cfg.ch[0].screen; cfg.ch[0].screen = 0; q = tap(120, 136, 1200); say("kanal pod drukarka steruje wlasciwym kanalem", q.used == 0 && q.op == OP_HOLD); cfg.ch[0].screen = 1; suplaStatus.rev = suplaStatus.rev + 1; run(300); tap(120, 136); say("i otwiera wlasciwy ekran", viewIndex() == 0); back(); cfg.ch[0].screen = sc; suplaStatus.rev = suplaStatus.rev + 1; run(300); }
+    lastAct = {-1, OP_HOLD, 0}; run(400, true, 136); pvis[0] = false; run(1500, true, 136); run(60); say("zmiana listy pod palcem niczym nie steruje", lastAct.used == -1 && viewIndex() < 0); run(600); say("ukryta drukarka: lista jak bez niej", same()); pvis[0] = true; run(600); say("pokazana wraca", !same());
+    pn = 2; prv++; run(600); save("d_dwie.ppm"); pvis[0] = false; run(600); tap(120, 70); run(100); say("przy ukrytej pierwszej otwiera sie druga", viewIndex() == 1); save("d_bezczynna.ppm"); fling(180, 60); back(); pvis[0] = true; pn = 1; prv++; run(600);
+    for (int s = 0; s < 4; s++) { const PrState st[] = {PS_PAUSE, PS_PREPARE, PS_FINISH, PS_OFFLINE}; p.state = st[s]; strcpy(p.stage, s ? "Poziomowanie stołu" : "Pauza: koniec filamentu"); prv++; tap(120, 70); run(200); save((std::string("d_stan") + char('0' + s) + ".ppm").c_str()); back(); } p.state = PS_RUN; p.pct = 100; p.minutes = 1500; prv++; tap(120, 70); run(200); save("d_sto.ppm"); back(); p.pct = 64; p.minutes = 85; prv++; run(300);
+    m.prOn = true; m.prPct = 64; m.prLeft = "1 h 25 min"; m.prEnd = "koniec 20:17"; m.prFile = "Lampa rodzinna"; fling(60, 180); run(500); save("d_wygaszacz.ppm"); { static uint16_t z[284][240]; memcpy(z, screen, sizeof(z)); m.prPct = 65; run(300); say("postep na wygaszaczu sie odswieza", memcmp(z, screen, sizeof(z))); } m.prPct = 100; m.prLeft = "pauza"; run(300); save("d_wygaszacz2.ppm"); tap(120, 150); run(600); m.prOn = false;
+    m.prEvent = PE_PROBLEM; m.prName = "Bambu Lab A1"; m.prWhat = "Lampa rodzinna"; m.prNote = "Pauza: koniec filamentu"; run(600); save("d_problem.ppm"); tap(120, 120); say("poza klawiszem nic", !uiPrinterOk()); tap(120, 250); say("OK na powiadomieniu", uiPrinterOk() && !uiPrinterOk() && !uiWarnTouched());
+    m.warn[0] = {"Furtka", "od 10 min", (uint8_t)0}; m.warnCount = 1; run(600); tap(120, 250); say("ostrzezenie o otwarciu ma pierwszenstwo", uiWarnTouched() && !uiPrinterOk()); m.warnCount = 0; run(600); tap(120, 250); say("potem znowu drukarka", uiPrinterOk());
+    m.prEvent = PE_DONE; m.prWhat = "Bardzo dluga nazwa pliku z modelem lampy rodzinnej"; m.prNote = ""; run(600); save("d_gotowe.ppm"); m.prEvent = PE_NONE; run(600); say("po powiadomieniu lista", viewIndex() < 0);
+    pn = 0; prv++; run(600); say("bez drukarek lista jak dawniej", same());
   }
   uiUpdate(42); save("u_aktualizacja.ppm"); uiUpdate(-1); uiRender(m); run(100);
   open(4); say("wykres pobiera historie", reqs >= 1 && reqDays == 7); save("w_7_laduje.ppm"); hst = HS_IDLE; hrev++; run(60); save("w_7.ppm");
