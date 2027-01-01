@@ -450,11 +450,11 @@ int main() {
     auto sh = [&](int m, PrState n, PrState l, uint32_t s, bool pin = false) { a.state = n; b.state = l; return printerShows(m, a, b, s, pin); };
     CHECK(sh(0, PS_OFFLINE, PS_OFFLINE, 9999) && !sh(1, PS_OFFLINE, PS_OFFLINE, 0) && sh(1, PS_IDLE, PS_IDLE, 0) && sh(1, PS_OFFLINE, PS_IDLE, 59) && !sh(1, PS_OFFLINE, PS_IDLE, 60));
     CHECK(!sh(2, PS_IDLE, PS_IDLE, 0) && sh(2, PS_PREPARE, PS_PREPARE, 0) && sh(2, PS_PAUSE, PS_PAUSE, 0) && !sh(2, PS_FAILED, PS_FAILED, 0) && sh(2, PS_FAILED, PS_FAILED, 0, true) && sh(2, PS_OFFLINE, PS_RUN, 30) && !sh(2, PS_OFFLINE, PS_RUN, 60) && !sh(2, PS_OFFLINE, PS_IDLE, 5));
-    char h[64]; uint16_t po = 0;
-    CHECK(printerAddr("192.168.1.10:8088", h, 64, po) && !strcmp(h, "192.168.1.10") && po == 8088 && printerAddr("http://menager.lan/monitor.json", h, 64, po) && !strcmp(h, "menager.lan") && po == 8088 && printerAddr("http://10.0.0.2:81/x", h, 64, po) && po == 81);
-    CHECK(printerAddr("druk.example.com/monitor.json", h, 64, po) && !strcmp(h, "druk.example.com") && po == 80 && printerAddr("https://druk.example.com/monitor.json", h, 64, po) && !strcmp(h, "druk.example.com") && po == 80);
-    CHECK(printerAddr("192.168.1.10", h, 64, po) && po == 8088 && printerAddr("menager", h, 64, po) && po == 8088 && printerAddr("druk.example.com:81", h, 64, po) && po == 81 && !printerAddr("a:8x", h, 64, po));
-    CHECK(!printerAddr("ftp://a.pl", h, 64, po) && !printerAddr("", h, 64, po) && !printerAddr("a b", h, 64, po) && !printerAddr("a:0", h, 64, po) && !printerAddr("a\r\nX", h, 64, po));
+    char h[64];
+    auto ad = [&](const char *t, const char *host, int port, bool tls) { PrinterAddr x; return printerAddr(t, x) && !strcmp(x.host, host) && x.port == port && x.tls == tls; };
+    CHECK(ad("192.168.1.10:8088", "192.168.1.10", 8088, false) && ad("192.168.1.10", "192.168.1.10", 8088, false) && ad("menager", "menager", 8088, false) && ad("http://menager.lan/monitor.json", "menager.lan", 8088, false) && ad("http://10.0.0.2:81/x", "10.0.0.2", 81, false));
+    CHECK(ad("druk.example.com/monitor.json", "druk.example.com", 443, true) && ad("https://druk.example.com/monitor.json", "druk.example.com", 443, true) && ad("http://druk.example.com", "druk.example.com", 80, false) && ad("druk.example.com:81", "druk.example.com", 81, false) && ad("https://10.0.0.2:8443", "10.0.0.2", 8443, true) && ad("a.pl:443", "a.pl", 443, true));
+    for (const char *t : {"", "ftp://a.pl", "a b", "a:0", "a:8x", "a:70000", "a\r\nX", "https://"}) { PrinterAddr x; CHECK(!printerAddr(t, x)); }
     minutesText(h, 64, 59); CHECK(!strcmp(h, "59 min")); minutesText(h, 64, 125); CHECK(!strcmp(h, "2 h 05 min"));
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);

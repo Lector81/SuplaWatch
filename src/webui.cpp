@@ -853,9 +853,8 @@ static void saveScreen() {
 static void savePrinters() {
   String pa = server.arg("prad");
   pa.trim();
-  char ph[64];
-  uint16_t pp;
-  if (!pa.length() || printerAddr(pa.c_str(), ph, sizeof(ph), pp)) cfg.prAddr = pa;      // tak, jak wpisano
+  PrinterAddr a;
+  if (!pa.length() || printerAddr(pa.c_str(), a)) cfg.prAddr = pa;      // tak, jak wpisano
   cfg.prShow = constrain(server.arg("prsh").toInt(), 0, 2);
   cfg.prSaver = server.hasArg("prsv");
   cfg.prAlert = server.hasArg("pral");
@@ -1016,7 +1015,7 @@ static void handleNet() {
   saveBtn("Zapisz i uruchom ponownie");
   out("<form method=post action=/save><input type=hidden name=sec value=pr><div class=c><h2>Drukarki 3D</h2>");
   field("Adres Bambu Lab Menager", "prad", cfg.prAddr, "maxlength=80 placeholder='np. 192.168.1.10:8088' pattern='(https?://)?[A-Za-z0-9.\\-]+(:[0-9]+)?(/.*)?' title='Np. 192.168.1.10:8088 albo druk.example.com'");
-  out("<p class=m>Najpewniejszy jest adres w sieci domowej, bo działa też bez internetu. Może być także adres z internetu, jeśli odpowiada po zwykłym http. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
+  out("<p class=m>Adres w sieci domowej działa też bez internetu i odświeża się co 10 s. Adres z internetu (https) odświeża się co 30 s w czasie druku i co minutę poza nim; na czas odczytu panel przerywa nasłuch na 1-2 s. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
   if (printerCount()) {
     PrinterData p;
     if (*printerError()) out(" Teraz: " + esc(printerError()) + ".");

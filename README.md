@@ -181,13 +181,13 @@ i opisu pogody, a panel łączy się z Open-Meteo tylko po pytaniu o pogodę gł
 
 Panel może pokazywać stan drukarek z programu Bambu Lab Menager, który działa w sieci domowej (plik `/monitor.json`).
 
-1. Na stronie **Połączenie**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. Najlepiej w sieci domowej, wtedy działa też bez internetu. Adres z internetu, np. `druk.example.com`, zadziała tylko wtedy, gdy odpowiada po zwykłym `http` i nie przekierowuje na `https`.
+1. Na stronie **Połączenie**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. W sieci domowej działa też bez internetu i odświeża się co 10 s. Może to być także adres z internetu, np. `https://druk.example.com`. Panel odczytuje go co 30 s w czasie druku i co minutę poza nim, a na czas odczytu (1–2 s) przerywa nasłuch.
 2. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
 
 - Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku, przesunięcie w bok pokazuje filamenty, a gest od dołu wraca do listy.
 - Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka, panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
 - W czasie druku wygaszacz pokazuje postęp zamiast pogody.
-- Panel tylko odczytuje dane co 10 s, drukarką nie steruje. Pokazuje najwyżej trzy drukarki.
+- Panel tylko odczytuje dane, drukarką nie steruje. Pokazuje najwyżej trzy drukarki.
 
 ## Budzik i przypomnienia
 

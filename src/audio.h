@@ -15,6 +15,7 @@ bool audioIdle();                       // kolejka pusta i nic nie gra
 void audioBeep(int hz);                 // krotki sygnal potwierdzenia (kolejkowany)
 void audioWarn(int signal, int volume = 0);   // sygnal ostrzezenia (signals.h, kolejkowany); volume > 0 = budzik: wlasna glosnosc, dziala takze przy wylaczonych dzwiekach
 void audioWarnSay(const char *text, int volume = 0);    // zdanie po sygnale ostrzezenia
+bool audioPrinters();                   // odczytaj drukarki 3D przez https (printer.h)
 bool audioWeather();                    // pobierz pogode w tle (weather.h)
 void audioWarnStop();                   // ucisza sygnal i kasuje czekajace ostrzezenia
 void audioRemount();                    // ponowne zamontowanie karty SD (wynik w dzienniku)

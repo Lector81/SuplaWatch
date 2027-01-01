@@ -215,14 +215,14 @@ inline void minutesText(char *o, size_t n, int m) {
   else snprintf(o, n, "%d h %02d min", m / 60, m % 60);
 }
 
-// "192.168.1.10" -> port 8088, na ktorym menedzer dziala w domu; nazwa z internetu, np. "druk.example.com" -> 80.
-// Panel czyta po zwyklym http, bez szyfrowania: dane i tak sa dostepne bez logowania, a pamiec na TLS jest potrzebna na glos.
-// Przedrostek http:// lub https:// i sciezka (np. /monitor.json) sa pomijane. false = adres nie do uzycia.
-inline bool printerAddr(const char *s, char *host, size_t n, uint16_t &port) {
-  if (!strncmp(s, "http://", 7)) s += 7;
-  else if (!strncmp(s, "https://", 8)) s += 8;
+struct PrinterAddr { char host[64]; uint16_t port; bool tls; };
+// "192.168.1.10" -> http, port 8088, na ktorym menedzer dziala w domu; nazwa z internetu, np. "druk.example.com" -> https, port 443.
+// Przedrostek http:// albo https:// i port maja pierwszenstwo, sciezka (np. /monitor.json) jest pomijana. false = adres nie do uzycia.
+inline bool printerAddr(const char *s, PrinterAddr &a) {
+  bool plain = !strncmp(s, "http://", 7), secure = !strncmp(s, "https://", 8);
+  s += plain ? 7 : secure ? 8 : 0;
   size_t k = strcspn(s, ":/");
-  if (!k || k >= n) return false;
+  if (!k || k >= sizeof(a.host)) return false;
   bool letters = false, dot = false;
   for (size_t i = 0; i < k; i++) {
     char c = s[i], l = c | 32;
@@ -230,17 +230,17 @@ inline bool printerAddr(const char *s, char *host, size_t n, uint16_t &port) {
     else if (c == '.') dot = true;
     else if (c != '-' && (c < '0' || c > '9')) return false;
   }
-  memcpy(host, s, k);
-  host[k] = 0;
-  const char *end = strrchr(host, '.');
+  memset(&a, 0, sizeof(a));
+  memcpy(a.host, s, k);
+  const char *end = strrchr(a.host, '.');
   bool home = !letters || !dot || !strcmp(end, ".lan") || !strcmp(end, ".local") || !strcmp(end, ".home") || !strcmp(end, ".internal");
-  long p = home ? 8088 : 80;
+  long p = 0;
   if (s[k] == ':') {
     char *e;
     p = strtol(s + k + 1, &e, 10);
-    if (*e && *e != '/') return false;
+    if ((*e && *e != '/') || p < 1 || p > 65535) return false;
   }
-  if (p < 1 || p > 65535) return false;
-  port = (uint16_t)p;
+  a.tls = secure || (!plain && (p == 443 || (!p && !home)));
+  a.port = (uint16_t)(p ? p : a.tls ? 443 : home ? 8088 : 80);
   return true;
 }

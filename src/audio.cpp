@@ -4,6 +4,7 @@
 #include "mp3_decode.h"
 #include "signals.h"
 #include "weather.h"
+#include "printer.h"
 #include "tts.h"
 #include "ota.h"
 #include "updater.h"
@@ -345,6 +346,7 @@ static void audioTask(void *) {
     if (xQueueReceive(q, &r, portMAX_DELAY) == pdTRUE) {
       if (otaActive()) {              // w trakcie aktualizacji nic nie pobieramy i nie odtwarzamy
         if (r.kind == 'M') weatherSkipped();
+        if (r.kind == 'R') printerSkipped();
         continue;
       }
       reqVol = r.vol;
@@ -352,6 +354,17 @@ static void audioTask(void *) {
       else if (r.kind == 'W') continue;
       else if (r.kind == 'A') { if (warnValid(r)) playWarn(r); }
       else if (r.kind == 'M') weatherFetch();
+      else if (r.kind == 'R') {
+        playing = true;          // jak przy historii: nasluch oddaje pamiec na czas polaczenia
+        waitVoiceMemory();
+        if (voiceHoldsMemory()) printerSkipped();      // trwa rozpoznawanie komendy: drukarki poczekaja
+        else {
+          vTaskPrioritySet(nullptr, 1);                // szyfrowanie nie moze zacinac ekranu (petla glowna ma 1)
+          printerFetch();
+          vTaskPrioritySet(nullptr, 2);
+        }
+        playing = false;
+      }
       else if (r.kind == 'H') {
         playing = true;          // nasluch oddaje pamiec na czas pobierania
         waitVoiceMemory();
@@ -434,6 +447,12 @@ bool audioWeather() {
   if (!q) return false;
   Req r = {};
   r.kind = 'M';
+  return xQueueSend(q, &r, 0) == pdTRUE;
+}
+bool audioPrinters() {
+  if (!q) return false;
+  Req r = {};
+  r.kind = 'R';
   return xQueueSend(q, &r, 0) == pdTRUE;
 }
 bool audioUpdate(bool install) {
