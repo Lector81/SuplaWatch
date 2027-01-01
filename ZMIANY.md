@@ -4,7 +4,7 @@
 - Nowość: **drukarki 3D Bambu Lab**. Panel pokazuje na początku listy kartę drukarki z postępem. Dotknięcie otwiera ekran wydruku, a przesunięcie w bok - filamenty w AMS.
 - Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka (np. na filament), panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
 - W czasie druku wygaszacz pokazuje postęp zamiast pogody.
-- Dane pochodzą z programu Bambu Lab Menager w sieci domowej. Jego adres i to, kiedy karta jest widoczna, ustawiasz na stronie „Ekran i dźwięk”. Bez adresu nic się nie zmienia.
+- Dane pochodzą z programu Bambu Lab Menager w sieci domowej. Jego adres i to, kiedy karta jest widoczna, ustawiasz na stronie „Połączenie”. Bez adresu nic się nie zmienia.
 
 ## 1.12.0
 - Nowość: **pogoda w innym mieście**. „OK Supla, jaka będzie jutro pogoda w Warszawie?” – „Jutro w Warszawie będzie pochmurno, od 2 do 7 stopni Celsjusza.” Działa też „jaka jest pogoda w Krakowie” i dni tygodnia.

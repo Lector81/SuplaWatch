@@ -789,27 +789,6 @@ static void handleScreen() {
       "if(L.length)pick();else g('wxm').textContent='Nie znaleziono takiej miejscowości.'}).catch(function(){g('wxm').textContent='Nie udało się wyszukać. Sprawdź połączenie z internetem.'})}"
       "g('wxs').onclick=find;g('wxl').onchange=pick;q.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();find()}};"
       "q.form.addEventListener('submit',function(e){var t=q.value.trim();if(!t)set('',0,0);else if(t!=ok){e.preventDefault();g('wxm').textContent='Naciśnij Szukaj i wybierz miejscowość z listy.';q.focus()}})})()</script>");
-  out("<div class=c><h2>Drukarki 3D</h2>");
-  field("Adres Bambu Lab Menager", "prad", cfg.prAddr, "maxlength=80 placeholder='np. 192.168.1.10:8088' pattern='(http://)?[A-Za-z0-9.\\-]+(:[0-9]+)?(/.*)?' title='Adres w sieci domowej, np. 192.168.1.10:8088 (bez https)'");
-  out("<p class=m>Adres w sieci domowej, nie ten z internetu. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
-  if (printerCount()) {
-    PrinterData p;
-    if (*printerError()) out(" Teraz: " + esc(printerError()) + ".");
-    else if (!printerGet(0, p)) out(" Teraz: łączenie.");
-    else {
-      out(" Połączono: ");
-      for (int i = 0; printerGet(i, p); i++) out(String(i ? ", " : "") + esc(p.name));
-      out(".");
-    }
-  }
-  out("</p>");
-  out("<label for=prsh>Karta drukarki na liście</label><select id=prsh name=prsh>");
-  static const char *const ps[] = {"zawsze", "gdy drukarka jest włączona", "tylko podczas druku"};
-  for (int i = 0; i < 3; i++) out("<option value=" + String(i) + (cfg.prShow == i ? " selected>" : ">") + ps[i] + "</option>");
-  out("</select>");
-  check("Postęp wydruku na wygaszaczu zamiast pogody", "prsv", cfg.prSaver);
-  check("Powiadomienie o końcu wydruku i problemach", "pral", cfg.prAlert);
-  out("<p class=m>W czasie ciszy nocnej powiadomienie pokazuje się tylko na ekranie.</p></div>");
   out("<div class=c><h2>Wykres temperatury</h2><label for=cdays>Pokazywany okres</label><select id=cdays name=cdays>");
   static const int cd[] = {1, 7, 30};
   static const char *const cn[] = {"24 godziny", "7 dni", "30 dni"};
@@ -863,6 +842,15 @@ static void saveScreen() {
   cfg.wxLat = constrain(server.arg("wxla").toInt(), -9000, 9000);
   cfg.wxLon = constrain(server.arg("wxlo").toInt(), -18000, 18000);
   if (server.hasArg("wxch")) cfg.wxChan = strtoul(server.arg("wxch").c_str(), nullptr, 10);
+  cfg.touchAct = server.hasArg("touch");
+  cfg.brightness = constrain(server.arg("bright").toInt(), 10, 100);
+  cfg.dimLevel = constrain(server.arg("diml").toInt(), 0, 100);
+  cfg.dimSec = constrain(server.arg("dims").toInt(), 0, 3600);
+  cfg.soundOn = server.hasArg("snd");
+  cfg.volume = constrain(server.arg("vol").toInt(), 0, 100);
+}
+
+static void savePrinters() {
   String pa = server.arg("prad");
   pa.trim();
   char ph[64];
@@ -871,12 +859,6 @@ static void saveScreen() {
   cfg.prShow = constrain(server.arg("prsh").toInt(), 0, 2);
   cfg.prSaver = server.hasArg("prsv");
   cfg.prAlert = server.hasArg("pral");
-  cfg.touchAct = server.hasArg("touch");
-  cfg.brightness = constrain(server.arg("bright").toInt(), 10, 100);
-  cfg.dimLevel = constrain(server.arg("diml").toInt(), 0, 100);
-  cfg.dimSec = constrain(server.arg("dims").toInt(), 0, 3600);
-  cfg.soundOn = server.hasArg("snd");
-  cfg.volume = constrain(server.arg("vol").toInt(), 0, 100);
 }
 
 static void handleSound() {
@@ -1027,10 +1009,33 @@ static void handleNet() {
   pageBegin();
   out("<h1>Połączenie</h1>");
   nav("/siec");
+  savedNote();
   out("<form method=post action=/save><input type=hidden name=sec value=net>");
   connectionFields(false);
   out("<p class=m>Zmiana sieci lub serwera wymaga ponownego uruchomienia.</p>");
   saveBtn("Zapisz i uruchom ponownie");
+  out("<form method=post action=/save><input type=hidden name=sec value=pr><div class=c><h2>Drukarki 3D</h2>");
+  field("Adres Bambu Lab Menager", "prad", cfg.prAddr, "maxlength=80 placeholder='np. 192.168.1.10:8088' pattern='(http://)?[A-Za-z0-9.\\-]+(:[0-9]+)?(/.*)?' title='Adres w sieci domowej, np. 192.168.1.10:8088 (bez https)'");
+  out("<p class=m>Adres w sieci domowej, nie ten z internetu. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
+  if (printerCount()) {
+    PrinterData p;
+    if (*printerError()) out(" Teraz: " + esc(printerError()) + ".");
+    else if (!printerGet(0, p)) out(" Teraz: łączenie. Odśwież stronę za chwilę.");
+    else {
+      out(" Połączono: ");
+      for (int i = 0; printerGet(i, p); i++) out(String(i ? ", " : "") + esc(p.name));
+      out(".");
+    }
+  }
+  out("</p>");
+  out("<label for=prsh>Karta drukarki na liście</label><select id=prsh name=prsh>");
+  static const char *const ps[] = {"zawsze", "gdy drukarka jest włączona", "tylko podczas druku"};
+  for (int i = 0; i < 3; i++) out("<option value=" + String(i) + (cfg.prShow == i ? " selected>" : ">") + ps[i] + "</option>");
+  out("</select>");
+  check("Postęp wydruku na wygaszaczu zamiast pogody", "prsv", cfg.prSaver);
+  check("Powiadomienie o końcu wydruku i problemach", "pral", cfg.prAlert);
+  out("<p class=m>W czasie ciszy nocnej powiadomienie pokazuje się tylko na ekranie.</p></div>");
+  saveBtn("Zapisz drukarki");
   pageEnd();
 }
 
@@ -1146,6 +1151,7 @@ static void handleSave() {
       light = bright != cfg.brightness || dim != cfg.dimLevel;
       back = "/ekran?ok=1";
     }
+    else if (sec == "pr") { savePrinters(); back = "/siec?ok=1"; }
     else if (sec == "net") readConnection();
     else { redirect("/"); return; }
     if (back) cfgGen = cfgGen + 1;

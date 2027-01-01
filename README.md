@@ -181,7 +181,7 @@ i opisu pogody, a panel łączy się z Open-Meteo tylko po pytaniu o pogodę gł
 
 Panel może pokazywać stan drukarek z programu Bambu Lab Menager, który działa w sieci domowej (plik `/monitor.json`).
 
-1. Na stronie **Ekran i dźwięk**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. To adres w sieci domowej, bez `https`.
+1. Na stronie **Połączenie**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. To adres w sieci domowej, bez `https`.
 2. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
 
 - Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku, przesunięcie w bok pokazuje filamenty, a gest od dołu wraca do listy.
@@ -218,7 +218,7 @@ To przypomnienie, a nie system alarmowy: wymaga połączenia z SUPLA, a głośni
 
 - Pomiar na ekranie termostatu widać, gdy jego termometr też jest dostępny dla panelu (ten sam identyfikator dostępu w SUPLA Cloud).
 - Do 16 kanałów na ekranie; panel pamięta najwyżej 48 kanałów z SUPLA.
-- „Zapisz” na stronach Kanały, Głos oraz Ekran i dźwięk działa od razu. Ponownego uruchomienia wymaga tylko zmiana Wi-Fi lub danych SUPLA.
+- „Zapisz” na stronach Kanały, Głos oraz Ekran i dźwięk, a także „Zapisz drukarki” działa od razu. Ponownego uruchomienia wymaga tylko zmiana Wi-Fi lub danych SUPLA.
 - Strona panelu działa przez http. Hasło do niej nie jest wysyłane (logowanie jak w SCRAM-SHA-256) ani zapisywane, ale pozostałe dane, np. hasło
   Wi-Fi i klucze usług w chwili zapisu oraz ciasteczko sesji, idą siecią lokalną bez szyfrowania. Nie wystawiaj strony do internetu.
 - Połączenia TLS nie weryfikują certyfikatu serwera. Pliki aktualizacji chroni za to podpis cyfrowy.

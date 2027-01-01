@@ -1,6 +1,6 @@
 #pragma once
 #include "printer_parse.h"
-// Drukarki 3D z Bambu Lab Menager w sieci lokalnej (adres na stronie "Ekran i dzwiek", odczyt co 10 s)
+// Drukarki 3D z Bambu Lab Menager w sieci lokalnej (adres na stronie "Polaczenie", odczyt co 10 s)
 void printerTick();                          // w loop()
 int printerCount();                          // ile drukarek: 0 = funkcja wylaczona, 1 takze przed pierwszym odczytem
 bool printerVisible(int i);                  // czy pokazac karte na liscie (ustawienie PrShow)
