@@ -438,6 +438,10 @@ int main() {
     for (size_t i = 0; i < j.size(); i++) { std::string c = j.substr(0, i); char *b = strdup(c.c_str()); CHECK(printersParse(b, p, 3) == -1); free(b); }
     CHECK(printersParse("{\"blad\":\"x\"}", p, 3) == -1 && printersParse("<html>", p, 3) == -1 && printersParse("{\"drukarki\":[]}", p, 3) == 0 && printersParse("{\"drukarki\":[1,null]}", p, 3) == 2);
     char o[6]; jstr("\"\\u017b\\u00f3\\u0142w\"", o, sizeof(o)); CHECK(!strcmp(o, "Żó")); jstr("\"\\u01", o, sizeof(o)); CHECK(!o[0]);
+    for (const char *st : {"IDLE", "UNKNOWN", "FINISH"}) {           // wlaczona, ale nie drukuje: karta ma byc widoczna
+      std::string q = std::string("{\"drukarki\":[{\"nazwa\":\"A1\",\"status_pracy\":\"") + st + "\"}]}";
+      CHECK(printersParse(q.c_str(), p, 3) == 1 && p[0].state != PS_OFFLINE && printerShows(PV_ONLINE, p[0], p[0], 0, false) && !printerShows(PV_PRINTING, p[0], p[0], 0, false));
+    }
     PrinterData a = {}, b = {};
     auto ev = [&](PrState x, PrState y, const char *st = "", const char *err = "") { a.state = x; b.state = y; strcpy(b.stage, st); strcpy(b.err, err); return printerEvent(a, b); };
     CHECK(ev(PS_RUN, PS_FINISH) == PE_DONE && ev(PS_PAUSE, PS_FAILED) == PE_FAILED && ev(PS_IDLE, PS_FINISH) == PE_NONE && ev(PS_OFFLINE, PS_FINISH) == PE_NONE && ev(PS_RUN, PS_OFFLINE) == PE_NONE && ev(PS_FINISH, PS_FINISH) == PE_NONE);

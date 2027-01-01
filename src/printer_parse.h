@@ -131,8 +131,9 @@ inline void jstr(const char *p, char *out, size_t n) {
 
 inline bool prIs(const char *p, const char *s) { size_t n = strlen(s); return p && *p == '"' && !strncmp(p + 1, s, n) && p[n + 1] == '"'; }
 
-inline PrState printerState(const char *s, bool online) {
-  if (!online) return PS_OFFLINE;
+// Liczy sie sam status_pracy: wszystko poza OFFLINE i brakiem pola znaczy, ze drukarka jest wlaczona (IDLE = bezczynna).
+inline PrState printerState(const char *s) {
+  if (!s || *s != '"' || prIs(s, "OFFLINE")) return PS_OFFLINE;
   if (prIs(s, "RUNNING")) return PS_RUN;
   if (prIs(s, "PREPARE") || prIs(s, "SLICING")) return PS_PREPARE;
   if (prIs(s, "PAUSE")) return PS_PAUSE;
@@ -152,7 +153,7 @@ inline int printersParse(const char *json, PrinterData *out, int max) {
     if (!o) break;
     PrinterData &p = out[n];
     memset(&p, 0, sizeof(p));
-    p.state = printerState(jget(o, "status_pracy"), jtrue(jget(o, "online")));
+    p.state = printerState(jget(o, "status_pracy"));
     jstr(jget(o, "nazwa"), p.name, sizeof(p.name));
     jstr(jget(o, "etap"), p.stage, sizeof(p.stage));
     const char *f = jget(o, "nazwa_pliku");

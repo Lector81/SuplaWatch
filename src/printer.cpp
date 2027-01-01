@@ -16,7 +16,7 @@ static volatile uint32_t rev = 1, okAt = 0;
 static const char *volatile lastErr = "";
 static volatile bool running = false, enabled = false;
 static const uint32_t EVERY_MS = 10000, RETRY_MS = 20000, KEEP_MS = 60000;
-static const int BODY_MAX = 6144;
+static const int BODY_MAX = 6144, BODY_STEP = 1024;            // bufor rosnie w miare potrzeby: jedna drukarka to ok. 1 KB
 
 uint32_t printerRev() { return rev; }
 const char *printerError() { return lastErr; }
@@ -34,7 +34,8 @@ void printerPin(const char *name) { snprintf(pinned, sizeof(pinned), "%s", name 
 
 bool printerVisible(int i) {
   PrinterData p, on;
-  if (!printerGet(i, p)) return cfg.prShow == PV_ALWAYS && i < printerCount();
+  // Bez danych nie wiadomo, czy drukarka jest wlaczona: karta zostaje i pokazuje "brak danych", zamiast znikac bez slowa.
+  if (!printerGet(i, p)) return cfg.prShow != PV_PRINTING && i < printerCount();
   portENTER_CRITICAL(&mux);
   on = lastOn[i];
   uint32_t off = (millis() - onAt[i]) / 1000;
@@ -51,17 +52,23 @@ PrEvent printerTake(PrinterData &p) {
   return e;
 }
 
-struct PrBody { char *s; int n; };
+struct PrBody { char *s; int n, size; bool noMem; };
 static bool onBody(const uint8_t *d, int n, void *ctx) {
   PrBody *b = (PrBody *)ctx;
   if (b->n + n >= BODY_MAX) return false;
+  while (b->n + n >= b->size) {
+    char *s = (char *)realloc(b->s, b->size + BODY_STEP);
+    if (!s) { b->noMem = true; return false; }
+    b->s = s;
+    b->size += BODY_STEP;
+  }
   memcpy(b->s + b->n, d, n);
   b->s[b->n += n] = 0;
   return true;
 }
 
 static const char *fetch(const char *host, uint16_t port) {
-  PrBody b = {(char *)malloc(BODY_MAX), 0};
+  PrBody b = {(char *)malloc(BODY_STEP), 0, BODY_STEP, false};
   PrinterData *p = (PrinterData *)malloc(sizeof(PrinterData) * MAX_PRINTERS);
   const char *err = "";
   int n = -1;
@@ -84,7 +91,8 @@ static const char *fetch(const char *host, uint16_t port) {
         else if (!c.connected()) break;
         else delay(10);
       }
-      if (h.status >= 301 && h.status <= 308) err = "ten adres działa tylko przez https, wpisz adres domowy, np. 192.168.1.10:8088";
+      if (b.noMem) err = "brak pamięci";
+      else if (h.status >= 301 && h.status <= 308) err = "ten adres działa tylko przez https, wpisz adres domowy, np. 192.168.1.10:8088";
       else if (h.status == 404) err = "pod tym adresem nie ma danych drukarek, sprawdź w menedżerze opcję Publiczny monitor.json";
       else if (h.status != 200) err = h.status ? "menedżer drukarek odrzucił zapytanie" : "menedżer drukarek nie odpowiada";
       else if ((n = printersParse(b.s, p, MAX_PRINTERS)) < 0) err = "niezrozumiała odpowiedź menedżera drukarek";
@@ -139,7 +147,7 @@ static void printerTask(void *) {
     if (!host[0]) break;
     if ((int32_t)(millis() - next) >= 0 && WiFi.status() == WL_CONNECTED) {
       const char *e = fetch(host, port);
-      if (strcmp(e, lastErr)) { logf("drukarki: %s", *e ? e : "odczyt dziala"); rev = rev + 1; }
+      if (strcmp(e, lastErr)) { logf("drukarki: %s (%s:%u, wolna pamiec %u)", *e ? e : "odczyt dziala", host, port, (unsigned)ESP.getFreeHeap()); rev = rev + 1; }
       lastErr = e;
       next = millis() + (*e ? RETRY_MS : EVERY_MS);
     }
@@ -165,5 +173,8 @@ void printerTick() {
   }
   if (!want || running) return;
   running = true;
-  if (xTaskCreate(printerTask, "drukarki", 5120, nullptr, 1, nullptr) != pdPASS) running = false;
+  if (xTaskCreate(printerTask, "drukarki", 5120, nullptr, 1, nullptr) != pdPASS) {
+    running = false;
+    if (!*lastErr) { lastErr = "brak pamięci"; logf("drukarki: brak pamieci na zadanie"); rev = rev + 1; }
+  }
 }

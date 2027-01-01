@@ -288,7 +288,7 @@ static void drawPrinterCard(int i, int y) {
   mask(kIcons[IC_PRINTER], 16, y + 8, c);
   const int tx = 72, tw = 152;
   text(tx, y + 23, kFontM, C_WHITE, ok ? p.name : "Drukarka 3D", tw);
-  if (!ok) { text(tx, y + 45, kFontM, C_GREY, *printerError() ? "brak danych" : "łączenie...", tw); return; }
+  if (!ok) { text(tx, y + 45, kFontM, C_GREY, *printerError() ? (strstr(printerError(), "pamięci") ? "brak pamięci" : strstr(printerError(), "https") ? "wymaga https" : strstr(printerError(), "połączenia") ? "brak połączenia" : "brak danych") : "łączenie...", tw); return; }
   if (p.state == PS_RUN || (p.state == PS_PAUSE && p.pct)) {
     char t[32], m[16];
     minutesText(m, sizeof(m), p.minutes);
