@@ -214,16 +214,31 @@ inline void minutesText(char *o, size_t n, int m) {
   else snprintf(o, n, "%d h %02d min", m / 60, m % 60);
 }
 
-// "http://192.168.1.10:8088/cos" -> host i port; false = adres nie do uzycia (https i puste)
+// "192.168.1.10" -> port 8088, na ktorym menedzer dziala w domu; nazwa z internetu, np. "druk.example.com" -> 80.
+// Panel czyta po zwyklym http, bez szyfrowania: dane i tak sa dostepne bez logowania, a pamiec na TLS jest potrzebna na glos.
+// Przedrostek http:// lub https:// i sciezka (np. /monitor.json) sa pomijane. false = adres nie do uzycia.
 inline bool printerAddr(const char *s, char *host, size_t n, uint16_t &port) {
   if (!strncmp(s, "http://", 7)) s += 7;
+  else if (!strncmp(s, "https://", 8)) s += 8;
   size_t k = strcspn(s, ":/");
-  if (!k || k >= n || strstr(s, "://")) return false;
-  for (size_t i = 0; i < k; i++) if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-", s[i])) return false;
+  if (!k || k >= n) return false;
+  bool letters = false, dot = false;
+  for (size_t i = 0; i < k; i++) {
+    char c = s[i], l = c | 32;
+    if (l >= 'a' && l <= 'z') letters = true;
+    else if (c == '.') dot = true;
+    else if (c != '-' && (c < '0' || c > '9')) return false;
+  }
   memcpy(host, s, k);
   host[k] = 0;
-  long p = 8088;
-  if (s[k] == ':') p = strtol(s + k + 1, nullptr, 10);
+  const char *end = strrchr(host, '.');
+  bool home = !letters || !dot || !strcmp(end, ".lan") || !strcmp(end, ".local") || !strcmp(end, ".home") || !strcmp(end, ".internal");
+  long p = home ? 8088 : 80;
+  if (s[k] == ':') {
+    char *e;
+    p = strtol(s + k + 1, &e, 10);
+    if (*e && *e != '/') return false;
+  }
   if (p < 1 || p > 65535) return false;
   port = (uint16_t)p;
   return true;

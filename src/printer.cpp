@@ -72,7 +72,9 @@ static const char *fetch(const char *host, uint16_t port) {
     HttpBody h;
     if (!c.connect(host, port, 4000)) err = "brak połączenia z menedżerem drukarek";
     else {
-      c.printf("GET /monitor.json HTTP/1.1\r\nHost: %s:%u\r\nUser-Agent: SuplaWatch\r\nConnection: close\r\n\r\n", host, port);
+      char pt[8] = "";
+      if (port != 80) snprintf(pt, sizeof(pt), ":%u", port);
+      c.printf("GET /monitor.json HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: SuplaWatch\r\nConnection: close\r\n\r\n", host, pt);
       uint8_t buf[256];
       uint32_t t0 = millis();
       bool ok = true;
@@ -82,7 +84,9 @@ static const char *fetch(const char *host, uint16_t port) {
         else if (!c.connected()) break;
         else delay(10);
       }
-      if (h.status != 200) err = h.status ? "menedżer drukarek odrzucił zapytanie" : "menedżer drukarek nie odpowiada";
+      if (h.status >= 301 && h.status <= 308) err = "ten adres działa tylko przez https, wpisz adres domowy, np. 192.168.1.10:8088";
+      else if (h.status == 404) err = "pod tym adresem nie ma danych drukarek, sprawdź w menedżerze opcję Publiczny monitor.json";
+      else if (h.status != 200) err = h.status ? "menedżer drukarek odrzucił zapytanie" : "menedżer drukarek nie odpowiada";
       else if ((n = printersParse(b.s, p, MAX_PRINTERS)) < 0) err = "niezrozumiała odpowiedź menedżera drukarek";
     }
     c.stop();

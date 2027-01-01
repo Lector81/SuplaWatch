@@ -448,7 +448,9 @@ int main() {
     CHECK(!sh(2, PS_IDLE, PS_IDLE, 0) && sh(2, PS_PREPARE, PS_PREPARE, 0) && sh(2, PS_PAUSE, PS_PAUSE, 0) && !sh(2, PS_FAILED, PS_FAILED, 0) && sh(2, PS_FAILED, PS_FAILED, 0, true) && sh(2, PS_OFFLINE, PS_RUN, 30) && !sh(2, PS_OFFLINE, PS_RUN, 60) && !sh(2, PS_OFFLINE, PS_IDLE, 5));
     char h[64]; uint16_t po = 0;
     CHECK(printerAddr("192.168.1.10:8088", h, 64, po) && !strcmp(h, "192.168.1.10") && po == 8088 && printerAddr("http://menager.lan/monitor.json", h, 64, po) && !strcmp(h, "menager.lan") && po == 8088 && printerAddr("http://10.0.0.2:81/x", h, 64, po) && po == 81);
-    CHECK(!printerAddr("https://a.pl", h, 64, po) && !printerAddr("", h, 64, po) && !printerAddr("a b", h, 64, po) && !printerAddr("a:0", h, 64, po) && !printerAddr("a\r\nX", h, 64, po));
+    CHECK(printerAddr("druk.example.com/monitor.json", h, 64, po) && !strcmp(h, "druk.example.com") && po == 80 && printerAddr("https://druk.example.com/monitor.json", h, 64, po) && !strcmp(h, "druk.example.com") && po == 80);
+    CHECK(printerAddr("192.168.1.10", h, 64, po) && po == 8088 && printerAddr("menager", h, 64, po) && po == 8088 && printerAddr("druk.example.com:81", h, 64, po) && po == 81 && !printerAddr("a:8x", h, 64, po));
+    CHECK(!printerAddr("ftp://a.pl", h, 64, po) && !printerAddr("", h, 64, po) && !printerAddr("a b", h, 64, po) && !printerAddr("a:0", h, 64, po) && !printerAddr("a\r\nX", h, 64, po));
     minutesText(h, 64, 59); CHECK(!strcmp(h, "59 min")); minutesText(h, 64, 125); CHECK(!strcmp(h, "2 h 05 min"));
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);
