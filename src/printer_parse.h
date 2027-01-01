@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const int MAX_PRINTERS = 3, MAX_SLOTS = 4;
+static const int MAX_PRINTERS = 3, MAX_SLOTS = 4, MAX_STEPS = 4;
 enum PrState : uint8_t { PS_OFFLINE, PS_IDLE, PS_PREPARE, PS_RUN, PS_PAUSE, PS_FINISH, PS_FAILED };
 enum PrEvent : uint8_t { PE_NONE, PE_DONE, PE_FAILED, PE_PROBLEM };
 
@@ -22,6 +22,16 @@ struct PrinterData {
   uint16_t minutes, layer, layers;
   int16_t nozzle, nozzleSet, bed, bedSet;
   PrSlot slot[MAX_SLOTS];
+  PrSlot ext;                                               // szpula zewnetrzna, bez AMS; ilosci drukarka nie zna
+  int8_t fan;                                               // procent, -1 = menedzer nie podaje
+  char speed[12], nozzleMm[6], wifi[12];
+  uint8_t steps;                                            // kroki przygotowania: 2 = zrobiony, 1 = trwa, 0 = przed nami
+  struct Step { char name[40]; uint8_t st; } step[MAX_STEPS];
+  const PrSlot *used() const {                              // z ktorej szpuli drukuje, nullptr = nie wiadomo
+    if (ext.active) return &ext;
+    for (int i = 0; i < slots; i++) if (slot[i].active) return &slot[i];
+    return nullptr;
+  }
   bool printing() const { return state == PS_PREPARE || state == PS_RUN || state == PS_PAUSE; }
 };
 
@@ -142,6 +152,17 @@ inline PrState printerState(const char *s) {
   return PS_IDLE;
 }
 
+inline void printerSlot(const char *s, PrSlot &t) {
+  t.active = jtrue(jget(s, "aktywny"));
+  t.empty = jtrue(jget(s, "pusty"));
+  t.left = (int8_t)jint(jget(s, "pozostalo_procent"), -1, 100, -1);        // null = nieznane
+  jstr(jget(s, "typ"), t.type, sizeof(t.type));
+  char c[8];
+  jstr(jget(s, "kolor"), c, sizeof(c));
+  unsigned long v = c[0] == '#' ? strtoul(c + 1, nullptr, 16) : 0x808080;
+  t.color = (uint16_t)((v >> 8 & 0xF800) | (v >> 5 & 0x07E0) | (v >> 3 & 0x001F));
+}
+
 // Liczba drukarek albo -1, gdy odpowiedz jest niepelna lub nie pochodzi z menedzera
 inline int printersParse(const char *json, PrinterData *out, int max) {
   if (!jskip(json)) return -1;
@@ -175,15 +196,21 @@ inline int printersParse(const char *json, PrinterData *out, int max) {
     for (; p.slots < MAX_SLOTS; p.slots++) {
       const char *s = jitem(sl, p.slots);
       if (!s) break;
-      PrSlot &t = p.slot[p.slots];
-      t.active = jtrue(jget(s, "aktywny"));
-      t.empty = jtrue(jget(s, "pusty"));
-      t.left = (int8_t)jint(jget(s, "pozostalo_procent"), -1, 100, -1);      // null = nieznane
-      jstr(jget(s, "typ"), t.type, sizeof(t.type));
-      char c[8];
-      jstr(jget(s, "kolor"), c, sizeof(c));
-      unsigned long v = c[0] == '#' ? strtoul(c + 1, nullptr, 16) : 0x808080;
-      t.color = (uint16_t)((v >> 8 & 0xF800) | (v >> 5 & 0x07E0) | (v >> 3 & 0x001F));
+      printerSlot(s, p.slot[p.slots]);
+    }
+    printerSlot(jget(o, "zewnetrzna"), p.ext);
+    p.fan = (int8_t)jint(jget(o, "nadmuch"), 0, 100, -1);
+    jstr(jget(o, "predkosc"), p.speed, sizeof(p.speed));
+    jstr(jget(o, "dysza_mm"), p.nozzleMm, sizeof(p.nozzleMm));
+    for (char *c = p.nozzleMm; *c; c++) if (*c == '.') *c = ',';
+    jstr(jget(o, "wifi"), p.wifi, sizeof(p.wifi));                          // "-45dBm"
+    if (jtrue(jget(o, "przygotowanie")) && p.state == PS_RUN) p.state = PS_PREPARE;
+    const char *st = jget(o, "kroki");
+    for (; p.state == PS_PREPARE && p.steps < MAX_STEPS; p.steps++) {
+      const char *s = jitem(st, p.steps);
+      if (!s) break;
+      jstr(jget(s, "n"), p.step[p.steps].name, sizeof(p.step[0].name));
+      p.step[p.steps].st = (uint8_t)jint(jget(s, "s"), 0, 2);
     }
   }
   return n;
@@ -198,6 +225,21 @@ inline PrEvent printerEvent(const PrinterData &a, const PrinterData &b) {
   if (b.state == PS_PAUSE && a.state != PS_PAUSE && !user) return PE_PROBLEM;
   if (b.printing() && b.err[0] && strcmp(a.err, b.err)) return PE_PROBLEM;
   return PE_NONE;
+}
+
+// Dlaczego drukarka stoi: "Pauza: koniec filamentu" -> "Koniec filamentu"
+inline void printerReason(const PrinterData &p, char *o, size_t n) {
+  if (p.state != PS_PAUSE) { snprintf(o, n, "Błąd %s", p.err); for (char *c = o; *c; c++) if (*c == '_') *c = ' '; return; }
+  const char *s = !strncmp(p.stage, "Pauza: ", 7) ? p.stage + 7 : p.stage;
+  snprintf(o, n, "%s", !strncmp(s, "Pauza", 5) || s != p.stage ? s : "Wstrzymany");
+  if (o[0] >= 'a' && o[0] <= 'z') o[0] -= 32;
+}
+// "slot 2, PLA" albo "PLA, szpula zewnętrzna"; pusty tekst = nie wiadomo
+inline void printerSpool(const PrinterData &p, char *o, size_t n) {
+  const PrSlot *s = p.used();
+  o[0] = 0;
+  if (s == &p.ext) snprintf(o, n, "%s%sszpula zewnętrzna", s->type, s->type[0] ? ", " : "");
+  else if (s) snprintf(o, n, "%s%sslot %d", s->type, s->type[0] ? ", " : "", (int)(s - p.slot) + 1);
 }
 
 // Kiedy karta drukarki jest na liscie. secOff = od ilu sekund drukarka jest offline; krotki zanik lacznosci karty nie chowa.

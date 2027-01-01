@@ -129,9 +129,9 @@ static void text(int x, int y, const GFXfont &f, uint16_t c, const char *s, int 
     x += advance(f, code);
   }
 }
-static void textC(int y, const GFXfont &f, uint16_t c, const char *s) {
+static void textC(int y, const GFXfont &f, uint16_t c, const char *s, int maxW = W - 24) {
   int w = widthOf(f, s);
-  if (w > W - 24) text(12, y, f, c, s, W - 24);
+  if (w > maxW) text((W - maxW) / 2, y, f, c, s, maxW);
   else text((W - w) / 2, y, f, c, s);
 }
 
@@ -256,7 +256,7 @@ static void drawCard(int i, int y) {
 static void mask2x(const Mask &m, int x, int y, uint16_t c);
 static void homeBar();
 // ---------------- Drukarki 3D ----------------
-static int prPage = 0;                   // ekran drukarki: 0 = wydruk, 1 = filament
+static int prPage = 0;                   // ekran drukarki: 0 = wydruk, 1 = parametry, 2 = filament
 static uint32_t prSeen = 0;
 
 static const char *printerWord(const PrinterData &p) {
@@ -273,7 +273,7 @@ static const char *printerWord(const PrinterData &p) {
 static uint16_t printerColor(const PrinterData &p) {
   if (p.state == PS_OFFLINE) return C_GREY;
   if (p.state == PS_FAILED || p.state == PS_PAUSE || (p.printing() && p.err[0])) return C_RED;
-  return p.state == PS_PREPARE ? C_ORANGE : p.state == PS_RUN ? C_CYAN : p.state == PS_FINISH ? C_GREEN : C_WHITE;
+  return p.state == PS_PREPARE ? C_ORANGE : p.state == PS_RUN || p.state == PS_FINISH ? C_GREEN : C_WHITE;
 }
 static void progressBar(int x, int y, int w, int h, int pct, uint16_t c) {
   roundRect(x, y, w, h, h / 2, C_TOAST);
@@ -309,18 +309,199 @@ static void bigPercent(const Mask *set, const GFXfont &f, int xc, int y, int v, 
   text(x + 4, y + set[0].h - 4, f, c, "%");
 }
 
-static void tempCard(int x, const char *label, int now, int set) {
-  char t[16];
-  roundRect(x, 206, 106, 50, 10, C_CARD);
-  text(x + 10, 222, kFontS, C_GREY, label);
-  if (set > 0) { snprintf(t, sizeof(t), "cel %d°", set); text(x + 96 - widthOf(kFontS, t), 222, kFontS, C_ORANGE, t); }
-  snprintf(t, sizeof(t), "%d°", now);
-  text(x + (106 - widthOf(kFontL, t)) / 2, 249, kFontL, C_WHITE, t);
+// Piksel o pokryciu a = 0..15, z uwzglednieniem przesuniecia rysunku
+static inline void blend(int x, int y, uint16_t c, int a) {
+  x += ox;
+  y += oy;
+  if (a <= 0 || x < 0 || x >= W || y < sTop || y >= sBot) return;
+  uint16_t &d = strip[(y - sTop) * W + x];
+  d = a >= 15 ? c : mix(d, c, a);
+}
+// Kreska o grubosci w z zaokraglonymi koncami i wygladzonymi krawedziami; ten sam punkt dwa razy = kolko. Wspolrzedne w 1/2 piksela.
+// Uklad nie ma jednostki zmiennoprzecinkowej, dlatego liczby calkowite (1/16 piksela), a pierwiastek tylko przy brzegu.
+static void stroke(int x0, int y0, int x1, int y1, int w, uint16_t c) {
+  int r = w * 8, dx = (x1 - x0) * 8, dy = (y1 - y0) * 8, l2 = dx * dx + dy * dy, l = l2 ? (int)(sqrtf((float)l2) + 0.5f) : 0;
+  int ya = (y0 < y1 ? y0 : y1) / 2 - w / 2 - 1, yb = (y0 > y1 ? y0 : y1) / 2 + w / 2 + 1;
+  int xa = (x0 < x1 ? x0 : x1) / 2 - w / 2 - 1, xb = (x0 > x1 ? x0 : x1) / 2 + w / 2 + 1;
+  if (ya + oy < sTop) ya = sTop - oy;
+  if (yb + oy >= sBot) yb = sBot - oy - 1;
+  for (int y = ya; y <= yb; y++)
+    for (int x = xa; x <= xb; x++) {
+      int px = x * 16 + 8 - x0 * 8, py = y * 16 + 8 - y0 * 8, dot = px * dx + py * dy, d;
+      if (l && dot > 0 && dot < l2) d = abs(px * dy - py * dx) / l;
+      else {
+        if (l && dot >= l2) { px -= dx; py -= dy; }
+        int d2 = px * px + py * py;
+        if (d2 >= (r + 8) * (r + 8)) continue;
+        d = r > 8 && d2 < (r - 8) * (r - 8) ? 0 : (int)sqrtf((float)d2);
+      }
+      int a = (r + 8 - d) * 15 / 16;
+      blend(x, y, c, a > 15 ? 15 : a);
+    }
 }
 
-static void drawPrinter() {
+// Linia dookola ekranu: postep od srodka gornej krawedzi zgodnie z zegarem. Grubosc 9, promien rogu 42.
+static const int RT = 9, RR = 42;
+static void ring(int pct, uint16_t c, uint16_t track) {
+  const float arc = 58.9f, top = W / 2 - RR, side = H - 2 * RR, all = 4 * top + 2 * side + 4 * arc;
+  float end = pct >= 100 ? all : pct <= 0 ? 0 : all * pct / 100;
+  if (end > 0 && end < 5) end = 5;
+  // proste odcinki: poczatek na obwodzie i w jakim kierunku rosna
+  auto bar = [&](float s0, int len, int x, int y, int dx, int dy) {
+    int n = (int)(end - s0 + 0.5f);
+    n = n < 0 ? 0 : n > len ? len : n;
+    for (int part = 0; part < 2; part++) {
+      int a = part ? n : 0, m = part ? len - n : n;
+      if (!m) continue;
+      uint16_t k = part ? track : c;
+      if (dx) fillRect(dx > 0 ? x + a : x - a - m, y, m, RT, k);
+      else fillRect(x, dy > 0 ? y + a : y - a - m, RT, m, k);
+    }
+  };
+  float s = 0;
+  bar(s, (int)top, W / 2, 0, 1, 0);
+  float s1 = s + top; s = s1 + arc;
+  bar(s, (int)side, W - RT, RR, 0, 1);
+  float s2 = s + side; s = s2 + arc;
+  bar(s, (int)(2 * top), W - RR, H - RT, -1, 0);
+  float s3 = s + 2 * top; s = s3 + arc;
+  bar(s, (int)side, 0, H - RR, 0, -1);
+  float s4 = s + side; s = s4 + arc;
+  bar(s, (int)top, RR, 0, 1, 0);
+  const float from[4] = {s1, s2, s3, s4};
+  for (int q = 0; q < 4; q++) {                      // rogi: prawy gorny, prawy dolny, lewy dolny, lewy gorny
+    int cx = q < 2 ? W - RR : RR, cy = q == 1 || q == 2 ? H - RR : RR;
+    int x0 = q < 2 ? W - RR : 0, y0 = q == 1 || q == 2 ? H - RR : 0, ya = y0 + oy < sTop ? sTop - oy : y0, yb = y0 + RR + oy > sBot ? sBot - oy : y0 + RR;
+    float part = (end - from[q]) / arc;
+    for (int y = ya; y < yb; y++)
+      for (int x = x0; x < x0 + RR; x++) {
+        int dx = 2 * (x - cx) + 1, dy = 2 * (y - cy) + 1, d2 = dx * dx + dy * dy, a = 15;      // w polowkach piksela
+        const int out = 2 * RR, in = 2 * (RR - RT);
+        if (d2 >= (out + 1) * (out + 1) || d2 <= (in - 1) * (in - 1)) continue;
+        if (d2 > (out - 1) * (out - 1)) a = (int)((out + 1 - sqrtf((float)d2)) * 7.5f);
+        else if (d2 < (in + 1) * (in + 1)) a = (int)((sqrtf((float)d2) - in + 1) * 7.5f);
+        uint16_t k = part >= 1 ? c : track;
+        if (part > 0 && part < 1) {
+          int u = q == 0 ? dx : q == 1 ? dy : q == 2 ? -dx : -dy, v = q == 0 ? -dy : q == 1 ? dx : q == 2 ? dy : -dx;
+          k = atan2f((float)u, (float)v) < part * 1.5708f ? c : track;
+        }
+        blend(x, y, k, a);
+      }
+  }
+  if (end <= 0 || end >= all) return;
+  // zaokraglone konce
+  float x, y, m = RR - RT / 2.0f, h = RT / 2.0f;
+  auto corner = [&](int q, float t, int cx, int cy) {
+    float g = t / arc * 1.5708f, sn = sinf(g), cs = cosf(g);
+    x = cx + m * (q == 0 ? sn : q == 1 ? cs : q == 2 ? -sn : -cs);
+    y = cy + m * (q == 0 ? -cs : q == 1 ? sn : q == 2 ? cs : -sn);
+  };
+  if (end < s1) { x = W / 2 + end; y = h; }
+  else if (end < s1 + arc) corner(0, end - s1, W - RR, RR);
+  else if (end < s2) { x = W - h; y = RR + end - s1 - arc; }
+  else if (end < s2 + arc) corner(1, end - s2, W - RR, H - RR);
+  else if (end < s3) { x = W - RR - (end - s2 - arc); y = H - h; }
+  else if (end < s3 + arc) corner(2, end - s3, RR, H - RR);
+  else if (end < s4) { x = h; y = H - RR - (end - s3 - arc); }
+  else if (end < s4 + arc) corner(3, end - s4, RR, RR);
+  else { x = RR + end - s4 - arc; y = h; }
+  int ex = (int)(x * 2 + 0.5f), ey = (int)(y * 2 + 0.5f);
+  stroke(W, RT, W, RT, RT, c);
+  stroke(ex, ey, ex, ey, RT, c);
+}
+#define C_TRACK 0x1925
+#define C_TRACKRED 0x3882
+
+static void bigCheck(int y, uint16_t c) { stroke(184, 2 * y + 44, 226, 2 * y + 84, 7, c); stroke(226, 2 * y + 84, 296, 2 * y, 7, c); }        // 64x49
+static void bigWarning(int y, uint16_t c) {                                                                                              // 56x48
+  stroke(240, 2 * y + 4, 190, 2 * y + 90, 5, c); stroke(240, 2 * y + 4, 290, 2 * y + 90, 5, c); stroke(190, 2 * y + 90, 290, 2 * y + 90, 5, c);
+  stroke(240, 2 * y + 36, 240, 2 * y + 58, 5, c); stroke(240, 2 * y + 74, 240, 2 * y + 74, 6, c);
+}
+// Napis wysrodkowany w jednym lub dwoch wierszach; y = linia bazowa ostatniego
+static void textC2L(int y, const GFXfont &f, int step, uint16_t c, const char *s, int maxW = 196) {
+  String l[2];
+  int n = wrapLines(s, maxW, f, l, 2);
+  for (int i = 0; i < n; i++) textC(y - (n - 1 - i) * step, f, c, l[i].c_str(), maxW);
+}
+
+static void spoolDot(int xc, int yc, int d, const PrSlot &s) {
+  if (s.empty && !s.type[0]) { roundRect(xc - d / 2, yc - d / 2, d, d, d / 2, C_GREY); roundRect(xc - d / 2 + 1, yc - d / 2 + 1, d - 2, d - 2, d / 2 - 1, C_CARD); return; }
+  roundRect(xc - d / 2 - 1, yc - d / 2 - 1, d + 2, d + 2, d / 2 + 1, C_GREY);      // obwodka: czarny filament tez musi byc widoczny
+  roundRect(xc - d / 2, yc - d / 2, d, d, d / 2, s.color);
+}
+// Kropka w kolorze filamentu i "PLA, slot 2"
+static void spoolLine(int y, const PrinterData &p) {
+  char t[40];
+  printerSpool(p, t, sizeof(t));
+  if (!t[0]) return;
+  const GFXfont &f = widthOf(kFontM, t) > 172 ? kFontS : kFontM;
+  int w = widthOf(f, t) + 24, x = (W - w) / 2;
+  spoolDot(x + 8, y - 5, 16, *p.used());
+  text(x + 24, y, f, C_WHITE, t);
+}
+
+static void drawFilament(const PrinterData &p) {
+  textC(32, kFontM, C_WHITE, "Filament");
+  char t[24];
+  if (p.ext.active || !p.slots) {                    // druk ze szpuli obok drukarki, z pominieciem AMS
+    bool ams = p.slots > 0;
+    int y = 48, h = ams ? 136 : 194, d = ams ? 48 : 72, yc = y + (ams ? 36 : 56), yt = yc + d / 2 + 30;
+    roundRect(20, y, 200, h, 12, p.ext.active ? C_HOLD : C_CARD);
+    spoolDot(120, yc, d, p.ext);
+    roundRect(120 - d / 8, yc - d / 8, d / 4, d / 4, d / 8, p.ext.active ? C_HOLD : C_CARD);      // otwor szpuli
+    textC(yt, p.ext.type[0] ? kFontL : kFontM, C_WHITE, p.ext.type[0] ? p.ext.type : "typ nieustawiony", 184);
+    textC(yt + 22, kFontM, C_WHITE, "szpula zewnętrzna", 184);
+    if (!ams) textC(yt + 42, kFontS, p.ext.active ? C_WHITE : C_GREY, "ilość nieznana");
+    for (int i = 0; i < p.slots; i++) {              // AMS w tle: co jest zaladowane
+      const PrSlot &s = p.slot[i];
+      int x = 20 + i * 52;
+      roundRect(x, 192, 44, 50, 8, C_CARD);
+      spoolDot(x + 22, 208, 18, s);
+      snprintf(t, sizeof(t), "%d", i + 1);
+      text(x + 22 - widthOf(kFontS, t) / 2, 234, kFontS, C_GREY, t);
+    }
+    return;
+  }
+  for (int i = 0; i < p.slots; i++) {
+    const PrSlot &s = p.slot[i];
+    int x = i % 2 ? 124 : 20, y = i < 2 ? 48 : 148, xc = x + 48;
+    roundRect(x, y, 96, 94, 10, s.active ? C_HOLD : C_CARD);
+    spoolDot(xc, y + 27, 34, s);
+    snprintf(t, sizeof(t), "%d. %s", i + 1, s.empty ? "pusty" : s.type);
+    int w = widthOf(kFontM, t);
+    text(w > 88 ? x + 4 : xc - w / 2, y + 65, kFontM, s.empty ? C_GREY : C_WHITE, t, 88);
+    if (s.empty) continue;
+    if (s.left < 0) snprintf(t, sizeof(t), "brak danych");
+    else snprintf(t, sizeof(t), "%d%%", s.left);
+    text(xc - widthOf(kFontS, t) / 2, y + 83, kFontS, s.active ? C_WHITE : C_GREY, t);
+  }
+}
+
+static void drawParams(const PrinterData &p) {
+  textC(32, kFontM, C_WHITE, "Parametry");
+  int y = 70;
+  auto row = [&](const char *name, const char *v) {
+    if (!v[0]) return;
+    text(24, y, kFontM, C_GREY, name);
+    text(216 - widthOf(kFontM, v), y, kFontM, C_WHITE, v);
+    y += 31;
+  };
+  char t[24];
+  auto temp = [&](int now, int set) { if (set > 0) snprintf(t, sizeof(t), "%d / %d°", now, set); else snprintf(t, sizeof(t), "%d°", now); return (const char *)t; };
+  row("Dysza", temp(p.nozzle, p.nozzleSet));
+  row("Stół", temp(p.bed, p.bedSet));
+  if (p.fan >= 0) { snprintf(t, sizeof(t), "%d%%", p.fan); row("Nadmuch", t); }
+  row("Prędkość", p.speed);
+  if (p.nozzleMm[0]) { snprintf(t, sizeof(t), "%s mm", p.nozzleMm); row("Średnica", t); }
+  if (p.wifi[0]) { snprintf(t, sizeof(t), "%d dBm", atoi(p.wifi)); row("Wi-Fi", t); }
+}
+
+static int printerPages(const PrinterData &p) { return p.state == PS_OFFLINE ? 1 : p.slots || p.ext.active || p.ext.type[0] ? 3 : 2; }
+
+static void drawPrinter() {              // caly ekran, razem z miejscem naglowka
   PrinterData p;
   if (!printerGet(viewCh, p)) {
+    textC(25, kFontM, C_WHITE, "Drukarka 3D");
     mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 52, C_GREY);
     textC(176, kFontM, C_WHITE, *printerError() ? "Brak danych" : "Łączenie...");
     String l[3];
@@ -330,46 +511,63 @@ static void drawPrinter() {
     return;
   }
   uint16_t c = printerColor(p);
-  if (prPage == 1) {
-    for (int i = 0; i < p.slots; i++) {
-      const PrSlot &s = p.slot[i];
-      int y = 40 + i * 54;
-      roundRect(8, y, 224, 48, 10, s.active ? C_HOLD : C_CARD);
-      if (!s.empty) { roundRect(18, y + 11, 26, 26, 13, C_GREY); roundRect(19, y + 12, 24, 24, 12, s.color); }
-      char t[24], v[24];
-      snprintf(t, sizeof(t), "%d. %s", i + 1, s.empty ? "pusty" : s.type);
-      if (s.empty || s.left < 0) snprintf(v, sizeof(v), "%s", s.empty ? "" : "ilość nieznana");
-      else snprintf(v, sizeof(v), "%d%%", s.left);
-      const GFXfont &f = s.left < 0 ? kFontS : kFontM;
-      int vw = widthOf(f, v);
-      text(56, y + 30, kFontM, s.empty ? C_GREY : C_WHITE, t, 168 - vw);
-      text(222 - vw, y + 30, f, s.active ? C_WHITE : C_GREY, v);
-    }
-  } else {
-    char t[64], m[16];
-    textC(54, kFontM, C_GREY, p.state == PS_OFFLINE ? "" : p.file);
-    if (p.state == PS_RUN || (p.state == PS_PAUSE && p.pct)) {
-      bigPercent(kTempBig, kFontL, 120, 66, p.pct, C_WHITE);
-      progressBar(20, 138, 200, 12, p.pct, c);
-      bool bad = p.state == PS_PAUSE || p.err[0];
-      minutesText(m, sizeof(m), p.minutes);
-      snprintf(t, sizeof(t), "jeszcze %s", m);
-      if (bad) textC(174, kFontM, C_RED, p.state == PS_PAUSE ? p.stage : (snprintf(t, sizeof(t), "błąd %s", p.err), t));
-      else textC(174, kFontM, C_WHITE, t);
-      if (p.end[0] && p.layers) snprintf(t, sizeof(t), "koniec %s, warstwa %d/%d", p.end, p.layer, p.layers);
-      else if (p.end[0]) snprintf(t, sizeof(t), "koniec %s", p.end);
-      else if (p.layers) snprintf(t, sizeof(t), "warstwa %d z %d", p.layer, p.layers);
-      else t[0] = 0;
-      textC(194, kFontS, C_GREY, t);
+  int pages = printerPages(p), page = prPage < pages ? prPage : 0;
+  ring(p.state == PS_PREPARE ? 8 : p.state == PS_FINISH ? 100 : p.printing() || p.state == PS_FAILED ? p.pct : 0, c, c == C_RED ? C_TRACKRED : C_TRACK);
+  char t[64], m[24];
+  const int tw = 176;                    // szerokosc gornego napisu: miesci sie miedzy zaokraglonymi rogami
+  if (page == 2) drawFilament(p);
+  else if (page == 1) drawParams(p);
+  else if (p.state == PS_RUN || p.state == PS_PAUSE) {
+    textC(32, kFontM, C_WHITE, p.file[0] ? p.file : p.name, tw);
+    bigPercent(kTempBig, kFontL, 120, 48, p.pct, C_WHITE);
+    if (p.state == PS_PAUSE) {
+      textC(142, kFontL, C_RED, "Pauza");
+      printerReason(p, t, sizeof(t));
+      if (strcmp(t, "Wstrzymany")) textC(168, kFontM, C_WHITE, t, 212);
     } else {
-      mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 64, c);
-      textC(180, kFontL, c, p.state == PS_PREPARE ? "przygotowanie" : p.state == PS_FAILED ? "druk przerwany" : p.state == PS_FINISH ? "wydruk gotowy" : printerWord(p));
-      if (p.state == PS_PREPARE) textC(198, kFontS, C_WHITE, p.stage);
+      minutesText(m, sizeof(m), p.minutes);
+      textC(142, kFontL, c, m);
+      if (p.err[0]) { printerReason(p, t, sizeof(t)); textC(168, kFontM, C_RED, t, 212); }
+      else if (p.end[0]) { snprintf(t, sizeof(t), "koniec %s", p.end); textC(168, kFontM, C_WHITE, t); }
     }
-    if (p.state != PS_OFFLINE) { tempCard(8, "Dysza", p.nozzle, p.nozzleSet); tempCard(126, "Stół", p.bed, p.bedSet); }
+    if (p.layers) { snprintf(t, sizeof(t), "warstwa %d z %d", p.layer, p.layers); textC(190, kFontM, C_GREY, t); }
+    spoolLine(222, p);
+  } else if (p.state == PS_PREPARE) {
+    textC(32, kFontM, C_ORANGE, "Przygotowanie", tw);
+    if (p.steps) {
+      String l[2];
+      int n = wrapLines(p.stage, 200, kFontL, l, 2);
+      for (int i = 0; i < n; i++) textC(n > 1 ? 72 + i * 28 : 86, kFontL, C_WHITE, l[i].c_str(), 204);
+      for (int i = 0; i < p.steps; i++) {
+        int y = 138 + i * 28, st = p.step[i].st;
+        if (st == 2) { stroke(54, 2 * y - 10, 62, 2 * y - 2, 3, C_GREEN); stroke(62, 2 * y - 2, 78, 2 * y - 20, 3, C_GREEN); }
+        else { roundRect(27, y - 12, 13, 13, 6, st ? C_ORANGE : C_GREY); if (!st) roundRect(29, y - 10, 9, 9, 4, C_BLACK); }
+        text(50, y, kFontM, st ? C_WHITE : C_GREY, p.step[i].name, 172);
+      }
+    } else {                             // starszy menedzer: sama nazwa etapu
+      mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 60, c);
+      textC2L(206, kFontM, 20, C_WHITE, p.stage);
+    }
+  } else if (p.state == PS_FINISH) {
+    textC(32, kFontM, C_WHITE, p.name, tw);
+    bigCheck(58, C_GREEN);
+    textC(150, kFontL, C_WHITE, "Gotowe");
+    textC2L(196, kFontM, 20, C_WHITE, p.file);
+    if (p.bed >= 35) { snprintf(t, sizeof(t), "stół stygnie: %d°", p.bed); textC(228, kFontM, C_ORANGE, t); }
+  } else if (p.state == PS_FAILED) {
+    textC(32, kFontM, C_RED, p.name, tw);
+    bigWarning(54, C_RED);
+    textC(150, kFontL, C_WHITE, "Przerwany");
+    textC2L(196, kFontM, 20, C_WHITE, p.file);
+    snprintf(t, sizeof(t), "przy %d%%", p.pct);
+    textC(228, kFontM, C_GREY, t);
+  } else {
+    textC(32, kFontM, C_WHITE, p.name, tw);
+    mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 56, c);
+    textC(182, kFontL, c, printerWord(p));
+    if (p.state != PS_OFFLINE) { snprintf(t, sizeof(t), "dysza %d°, stół %d°", p.nozzle, p.bed); textC(210, kFontM, C_GREY, t); }
   }
-  if (p.slots) for (int i = 0; i < 2; i++) roundRect(111 + i * 12, 263, 6, 6, 3, i == prPage ? C_WHITE : C_GREY);
-  homeBar();
+  for (int i = 0; pages > 1 && i < pages; i++) roundRect(W / 2 - 3 + (2 * i - pages + 1) * 7, 255, 7, 7, 3, i == page ? C_WHITE : 0x4A8B);
 }
 
 static bool toastOn() { return toast.length() && millis() - toastAt < TOAST_MS; }
@@ -742,11 +940,7 @@ static void drawHead() {
     for (int i = 0; i < n; i++) textC(n > 1 ? 15 + i * 16 : 23, kFontM, C_WHITE, l[i].c_str());
     return;
   }
-  if (view == V_PRINTER) {
-    PrinterData p;
-    textC(25, kFontM, C_WHITE, printerGet(viewCh, p) ? p.name : "Drukarka 3D");
-    return;
-  }
+  if (view == V_PRINTER) { drawPrinter(); return; }      // linia dookola obejmuje tez naglowek
   if (view != V_LIST) {
     SuplaUsed u;
     suplaUsedGet(viewCh, u);
@@ -914,14 +1108,18 @@ bool uiWarnTouched() { bool t = warnTouched; warnTouched = false; return t; }
 
 static bool prOk = false;                // nacisnieto OK na powiadomieniu o wydruku
 static PrEvent prEv = PE_NONE;           // tresc zostaje na czas zjezdzania
-static String prName, prWhat, prNote;
+static String prName, prWhat, prNote, prSince, prHot;
+static uint8_t prRing = 0;
 bool uiPrinterOk() { bool t = prOk; prOk = false; return t; }
 
+// Klawisz na powiadomieniu o wydruku jest wyzej i wezszy, bo dookola biegnie linia postepu
+static int keyY() { return sheet == SH_PRINT ? 200 : WB_Y; }
+static int keyH() { return sheet == SH_PRINT ? 48 : WB_H; }
 static int sheetKeys() { return sheet == SH_RING ? 2 : 1; }
 static void sheetButton(int i, int n, const char *label) {
-  int w = n == 1 ? 216 : 106, x = 12 + i * 110;
-  roundRect(x, WB_Y, w, WB_H, 10, warnBtn == i ? C_HOLD : C_TOAST);
-  text(x + (w - widthOf(kFontM, label)) / 2, WB_Y + 32, kFontM, C_WHITE, label);
+  int in = sheet == SH_PRINT ? 16 : 0, w = n == 1 ? 216 - 2 * in : 106, x = 12 + in + i * 110;
+  roundRect(x, keyY(), w, keyH(), 10, warnBtn == i ? C_HOLD : C_TOAST);
+  text(x + (w - widthOf(kFontM, label)) / 2, keyY() + keyH() / 2 + 6, kFontM, C_WHITE, label);
 }
 
 static void drawWarn() {
@@ -947,15 +1145,26 @@ static void drawWarn() {
 }
 
 static void drawPrintSheet() {
-  uint16_t c = prEv == PE_DONE ? C_GREEN : C_RED;
-  fillRect(0, 0, W, 36, c);
-  textC(24, kFontM, C_BLACK, prEv == PE_DONE ? "Wydruk gotowy" : prEv == PE_FAILED ? "Wydruk przerwany" : "Drukarka czeka");
-  mask2x(kIcons[IC_PRINTER], (W - 88) / 2, 44, c);
-  String l[2];
-  int n = wrapLines(prWhat, 220, kFontM, l, 2);
-  for (int i = 0; i < n; i++) textC(154 + i * 19, kFontM, C_WHITE, l[i].c_str());
-  textC(n > 1 ? 195 : 178, kFontS, C_GREY, prName.c_str());
-  textC(n > 1 ? 213 : 200, kFontS, C_WHITE, prNote.c_str());
+  bool done = prEv == PE_DONE;
+  uint16_t c = done ? C_GREEN : C_RED;
+  ring(prRing, c, done ? C_TRACK : C_TRACKRED);
+  textC(32, kFontM, done ? C_WHITE : C_RED, prName.c_str(), 176);
+  if (done) {
+    bigCheck(46, c);
+    textC(122, kFontL, C_WHITE, "Gotowe");
+    textC(146, kFontM, C_WHITE, prWhat.c_str(), 208);
+    textC(166, kFontM, C_GREY, prNote.c_str(), 208);
+    textC(188, kFontM, C_ORANGE, prHot.c_str(), 208);
+  } else {
+    String l[3];
+    const GFXfont *f = &kFontL;
+    int n = wrapLines(prWhat, 208, kFontL, l, 3);
+    if (n > 2) n = wrapLines(prWhat, 208, *(f = &kFontM), l, 2);      // dlugi opis: mniejsza czcionka
+    bigWarning(n > 1 ? 40 : 46, c);
+    for (int i = 0; i < n; i++) textC(n > 1 ? 114 + i * 26 : 126, *f, C_WHITE, l[i].c_str(), 212);
+    textC(n > 1 ? 162 : 154, kFontM, C_WHITE, prNote.c_str(), 208);
+    textC(n > 1 ? 184 : 178, kFontM, C_GREY, prSince.c_str(), 208);
+  }
   sheetButton(0, 1, "OK");
 }
 
@@ -1139,7 +1348,7 @@ static void drawSaver() {
     bigPercent(kTempDigits, kFontM, 62, 158, cur.prPct, C_WHITE);
     textC2(170, 174, kFontM, C_WHITE, cur.prLeft.c_str());
     textC2(170, 194, kFontS, C_GREY, cur.prEnd.c_str());
-    progressBar(20, 212, 200, 10, cur.prPct, C_CYAN);
+    progressBar(20, 212, 200, 10, cur.prPct, C_GREEN);
     textC(244, kFontM, C_GREY, cur.prFile.c_str());
     return;
   }
@@ -1236,8 +1445,8 @@ void uiRender(const UiModel &m) {
     if (want == SH_WARN) diff = takeWarn(m) || want != sheet;
     if (want == SH_RING) ringRow = alarms.a[ring];
     if (want == SH_PRINT) {
-      diff = want != sheet || prEv != m.prEvent || prWhat != m.prWhat || prNote != m.prNote || prName != m.prName;
-      prEv = m.prEvent; prName = m.prName; prWhat = m.prWhat; prNote = m.prNote;
+      diff = want != sheet || prEv != m.prEvent || prWhat != m.prWhat || prNote != m.prNote || prName != m.prName || prSince != m.prSince || prHot != m.prHot || prRing != m.prRing;
+      prEv = m.prEvent; prName = m.prName; prWhat = m.prWhat; prNote = m.prNote; prSince = m.prSince; prHot = m.prHot; prRing = m.prRing;
     }
     sheetRev = alarms.rev;
     cur = m;
@@ -1364,7 +1573,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
     // Klawisze: dziala puszczenie palca na tym samym klawiszu; zjechanie z niego = rezygnacja
     static bool was = false;
     static int sy = 0;
-    int b0 = warnBtn, key = down && y >= WB_Y - 6 && x >= 6 && x < 234 ? (sheetKeys() == 2 && x >= 120 ? 1 : 0) : -1;
+    int b0 = warnBtn, key = down && y >= keyY() - 6 && x >= 6 && x < 234 ? (sheetKeys() == 2 && x >= 120 ? 1 : 0) : -1;
     bool edge = down && !was && warnArmed;
     was = down;
     if (!down) {
@@ -1389,7 +1598,7 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
       if ((int32_t)(now - listAt) > 30000) { listOpen = warnOn = false; }
       if (sc != alist.scroll() || pr != alist.pressed()) paint(AL_Y, AL_H, drawSheet);
     }
-    if (b0 != warnBtn) paint(WB_Y, WB_H, drawSheet);
+    if (b0 != warnBtn) paint(keyY(), keyH(), drawSheet);
     return false;
   }
   if (first || cur.showStatus) {
@@ -1525,14 +1734,16 @@ bool uiTick(bool down, int x, int y, UiAction &out) {
         chRev = historyRev() - 1;
       }
       if (chRev != historyRev()) { loadChart(); dirtyList = true; }
-    } else if (view == V_PRINTER) {                                  // przesuniecie w bok albo dotkniecie: druga strona
+    } else if (view == V_PRINTER) {                                  // przesuniecie w bok: sasiednia strona, dotkniecie: nastepna
       PrinterData p;
-      bool two = printerGet(viewCh, p) && p.slots;
-      if (!two && prPage) { prPage = 0; dirtyList = true; }
-      if (!d && wasD && !swiped && two && abs(lastY - startY) < 40) {
-        int dx = lastX - startX, to = abs(dx) < 14 && abs(lastY - startY) < 14 ? !prPage : dx <= -40 ? 1 : dx >= 40 ? 0 : prPage;
-        if (to != prPage) { prPage = to; dirtyList = true; }
+      int n = printerGet(viewCh, p) ? printerPages(p) : 1, to = prPage < n ? prPage : 0;
+      if (!d && wasD && !swiped && n > 1 && abs(lastY - startY) < 40) {
+        int dx = lastX - startX;
+        if (abs(dx) < 14 && abs(lastY - startY) < 14) to = (to + 1) % n;
+        else if (dx <= -40 && to < n - 1) to++;
+        else if (dx >= 40 && to > 0) to--;
       }
+      if (to != prPage) { prPage = to; dirtyHead = dirtyList = true; }
     } else act = controlTouch(d, edge, swiped, x, y, now, out);
     SuplaUsed u;
     bool onTemp = headTap || (!d && wasD && !swiped && abs(lastY - startY) < 24 && startY < TP_Y - 4);       // caly pas nad przyciskami - i +

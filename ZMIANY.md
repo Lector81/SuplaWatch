@@ -1,7 +1,8 @@
 # Co się zmieniło
 
-## 1.13.2
-- Nowość: **drukarki 3D Bambu Lab**. Panel pokazuje na początku listy kartę drukarki z postępem. Dotknięcie otwiera ekran wydruku, a przesunięcie w bok - filamenty w AMS.
+## 1.13.3
+- Nowość: **drukarki 3D Bambu Lab**. Panel pokazuje na początku listy kartę drukarki z postępem. Dotknięcie otwiera ekran z linią postępu dookoła, a przesunięcie w bok - parametry i filament (AMS albo szpula zewnętrzna).
+- W czasie przygotowania druku widać kroki: co już zrobione, co trwa i co jeszcze przed drukarką.
 - Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka (np. na filament), panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
 - W czasie druku wygaszacz pokazuje postęp zamiast pogody.
 - Dane pochodzą z programu Bambu Lab Menager w sieci domowej. Jego adres i to, kiedy karta jest widoczna, ustawiasz na stronie „Połączenie”. Bez adresu nic się nie zmienia. Menedżer może być też pod adresem z internetu (`https`).

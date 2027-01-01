@@ -47,7 +47,9 @@ struct UiModel {
   uint8_t prPct = 0;
   String prLeft, prFile, prEnd;
   PrEvent prEvent = PE_NONE;
-  String prName, prWhat, prNote;
+  String prName, prWhat, prNote;         // drukarka, duzy napis (przy koncu: nazwa wydruku), wiersz pod nim
+  String prSince, prHot;                 // "stoi od 12 min", "stół stygnie: 41°"
+  uint8_t prRing = 0;                    // postep na linii dookola
 };
 
 void uiBegin();

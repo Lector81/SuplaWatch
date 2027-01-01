@@ -184,7 +184,9 @@ Panel może pokazywać stan drukarek z programu Bambu Lab Menager, który dział
 1. Na stronie **Połączenie**, w części **Drukarki 3D**, wpisz adres menedżera, np. `192.168.1.10:8088`. W sieci domowej działa też bez internetu i odświeża się co 10 s. Może to być także adres z internetu, np. `https://druk.example.com`. Panel odczytuje go co 30 s w czasie druku i co minutę poza nim, a na czas odczytu (1–2 s) przerywa nasłuch.
 2. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
 
-- Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku, przesunięcie w bok pokazuje filamenty, a gest od dołu wraca do listy.
+- Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku z linią postępu dookoła, a gest od dołu wraca do listy. Przesunięcie w bok pokazuje parametry i filament.
+- Przy druku z AMS widać wszystkie sloty, a przy druku ze szpuli zewnętrznej tę szpulę. Jej rodzaj i kolor ustawiasz w drukarce; ilości drukarka nie zna.
+- Kroki przygotowania, nadmuch, prędkość, średnica dyszy, Wi-Fi i szpula zewnętrzna wymagają aktualnej wersji Bambu Lab Menager.
 - Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka, panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
 - W czasie druku wygaszacz pokazuje postęp zamiast pogody.
 - Panel tylko odczytuje dane, drukarką nie steruje. Pokazuje najwyżej trzy drukarki.

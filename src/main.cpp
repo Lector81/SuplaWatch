@@ -296,6 +296,8 @@ static void fillWarn(UiModel &m) {
 // ---- Drukarki 3D: powiadomienie o koncu wydruku i o problemie, do nacisniecia OK albo startu kolejnego wydruku ----
 static PrEvent prShown = PE_NONE;
 static PrinterData prData;
+static uint32_t prSinceMs = 0;
+static char prDoneAt[6] = "";
 static void printerAlertTick() {
   printerTick();
   if (uiPrinterOk()) prShown = PE_NONE;
@@ -312,6 +314,12 @@ static void printerAlertTick() {
   if (e == PE_NONE || !cfg.prAlert) return;
   prShown = e;
   prData = p;
+  prSinceMs = millis();
+  time_t t = time(nullptr);
+  struct tm now;
+  localtime_r(&t, &now);
+  prDoneAt[0] = 0;
+  if (now.tm_year > 120) snprintf(prDoneAt, sizeof(prDoneAt), "%02d:%02d", now.tm_hour % 24, now.tm_min % 60);
   logf("drukarka %s: %s", p.name, e == PE_DONE ? "wydruk gotowy" : e == PE_FAILED ? "wydruk przerwany" : "problem");
   if (quietNow()) return;
   uiWake();
@@ -340,10 +348,26 @@ static void fillPrinter(UiModel &m) {
   }
   m.prEvent = prShown;
   if (prShown == PE_NONE) return;
+  char t[64];
   m.prName = prData.name;
+  m.prRing = prShown == PE_DONE ? 100 : prData.pct;
   m.prWhat = prData.file[0] ? prData.file : "Wydruk";
-  if (prShown == PE_PROBLEM) m.prNote = prData.state == PS_PAUSE && prData.stage[0] ? String(prData.stage) : String("błąd ") + prData.err;
-  else if (prShown == PE_FAILED) m.prNote = String("przy ") + (int)prData.pct + "%";
+  if (prShown == PE_DONE) {
+    if (prDoneAt[0]) m.prNote = String("skończone o ") + prDoneAt;
+    for (int i = 0; i < printerCount(); i++)
+      if (printerGet(i, p) && !strcmp(p.name, prData.name) && p.bed >= 35) m.prHot = String("stół stygnie: ") + (int)p.bed + "°";
+  } else if (prShown == PE_FAILED) {
+    m.prNote = m.prWhat;
+    m.prWhat = "Druk przerwany";
+    m.prSince = String("przy ") + (int)prData.pct + "%";
+  } else {
+    printerReason(prData, t, sizeof(t));
+    m.prWhat = t;
+    printerSpool(prData, t, sizeof(t));
+    m.prNote = t;
+    minutesText(t, sizeof(t), (int)((millis() - prSinceMs) / 60000));
+    if (millis() - prSinceMs >= 60000) m.prSince = String(prData.state == PS_PAUSE ? "stoi od " : "od ") + t;
+  }
 }
 
 // BOOT: krotko = strona aktualizacji (ponownie = powrot), 10 s = odblokowanie zmiany hasla do strony (webAllowReset),

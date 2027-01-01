@@ -450,6 +450,18 @@ int main() {
     auto sh = [&](int m, PrState n, PrState l, uint32_t s, bool pin = false) { a.state = n; b.state = l; return printerShows(m, a, b, s, pin); };
     CHECK(sh(0, PS_OFFLINE, PS_OFFLINE, 9999) && !sh(1, PS_OFFLINE, PS_OFFLINE, 0) && sh(1, PS_IDLE, PS_IDLE, 0) && sh(1, PS_OFFLINE, PS_IDLE, 59) && !sh(1, PS_OFFLINE, PS_IDLE, 60));
     CHECK(!sh(2, PS_IDLE, PS_IDLE, 0) && sh(2, PS_PREPARE, PS_PREPARE, 0) && sh(2, PS_PAUSE, PS_PAUSE, 0) && !sh(2, PS_FAILED, PS_FAILED, 0) && sh(2, PS_FAILED, PS_FAILED, 0, true) && sh(2, PS_OFFLINE, PS_RUN, 30) && !sh(2, PS_OFFLINE, PS_RUN, 60) && !sh(2, PS_OFFLINE, PS_IDLE, 5));
+    {   // przygotowanie, parametry i szpula zewnetrzna
+      PrinterData a[MAX_PRINTERS]; char t[64];
+      CHECK(printersParse("{\"drukarki\":[{\"nazwa\":\"A1\",\"status_pracy\":\"RUNNING\",\"przygotowanie\":true,\"etap\":\"Poziomowanie stołu\",\"kroki\":[{\"n\":\"Nagrzewanie stołu\",\"s\":2},{\"n\":\"Poziomowanie stołu\",\"s\":1}],\"nadmuch\":87,\"predkosc\":\"Standard\",\"dysza_mm\":\"0.4\",\"wifi\":\"-45dBm\",\"zewnetrzna\":{\"aktywny\":true,\"pusty\":false,\"typ\":\"PETG\",\"kolor\":\"#FF0000\"}},{\"nazwa\":\"stara\",\"status_pracy\":\"RUNNING\",\"kroki\":[{\"n\":\"x\",\"s\":1}]}]}", a, MAX_PRINTERS) == 2);
+      CHECK(a[0].state == PS_PREPARE && a[0].steps == 2 && a[0].step[0].st == 2 && !strcmp(a[0].step[1].name, "Poziomowanie stołu") && a[0].fan == 87 && !strcmp(a[0].nozzleMm, "0,4") && a[0].ext.active && a[0].ext.color == 0xF800 && a[0].ext.left == -1);
+      printerSpool(a[0], t, sizeof(t)); CHECK(!strcmp(t, "PETG, szpula zewnętrzna") && a[0].used() == &a[0].ext);
+      CHECK(a[1].state == PS_RUN && a[1].fan == -1 && !a[1].speed[0] && !a[1].steps && !a[1].ext.active && !a[1].used());
+      a[1].slots = 2; a[1].slot[1].active = true; strcpy(a[1].slot[1].type, "PLA"); printerSpool(a[1], t, sizeof(t)); CHECK(!strcmp(t, "PLA, slot 2"));
+      a[1].state = PS_PAUSE; strcpy(a[1].stage, "Pauza: koniec filamentu"); printerReason(a[1], t, sizeof(t)); CHECK(!strcmp(t, "Koniec filamentu"));
+      strcpy(a[1].stage, "Pauza użytkownika"); printerReason(a[1], t, sizeof(t)); CHECK(!strcmp(t, "Pauza użytkownika"));
+      strcpy(a[1].stage, "Drukowanie"); printerReason(a[1], t, sizeof(t)); CHECK(!strcmp(t, "Wstrzymany"));
+      a[1].state = PS_RUN; strcpy(a[1].err, "0300_400C"); printerReason(a[1], t, sizeof(t)); CHECK(!strcmp(t, "Błąd 0300 400C"));
+    }
     char h[64];
     auto ad = [&](const char *t, const char *host, int port, bool tls) { PrinterAddr x; return printerAddr(t, x) && !strcmp(x.host, host) && x.port == port && x.tls == tls; };
     CHECK(ad("192.168.1.10:8088", "192.168.1.10", 8088, false) && ad("192.168.1.10", "192.168.1.10", 8088, false) && ad("menager", "menager", 8088, false) && ad("http://menager.lan/monitor.json", "menager.lan", 8088, false) && ad("http://10.0.0.2:81/x", "10.0.0.2", 81, false));
