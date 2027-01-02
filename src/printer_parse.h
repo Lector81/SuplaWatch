@@ -257,32 +257,30 @@ inline void minutesText(char *o, size_t n, int m) {
   else snprintf(o, n, "%d h %02d min", m / 60, m % 60);
 }
 
-struct PrinterAddr { char host[64]; uint16_t port; bool tls; };
-// "192.168.1.10" -> http, port 8088, na ktorym menedzer dziala w domu; nazwa z internetu, np. "druk.example.com" -> https, port 443.
-// Przedrostek http:// albo https:// i port maja pierwszenstwo, sciezka (np. /monitor.json) jest pomijana. false = adres nie do uzycia.
+struct PrinterAddr { char host[16]; uint16_t port; };
+// Tylko adres IP z sieci domowej (10.x, 172.16-31.x, 192.168.x), np. "192.168.1.10"; bez portu: 8088, na ktorym dziala menedzer.
+// Przedrostek http:// i sciezka (np. /monitor.json) sa pomijane. false = adres nie do uzycia, takze nazwa i adres z internetu.
 inline bool printerAddr(const char *s, PrinterAddr &a) {
-  bool plain = !strncmp(s, "http://", 7), secure = !strncmp(s, "https://", 8);
-  s += plain ? 7 : secure ? 8 : 0;
-  size_t k = strcspn(s, ":/");
-  if (!k || k >= sizeof(a.host)) return false;
-  bool letters = false, dot = false;
-  for (size_t i = 0; i < k; i++) {
-    char c = s[i], l = c | 32;
-    if (l >= 'a' && l <= 'z') letters = true;
-    else if (c == '.') dot = true;
-    else if (c != '-' && (c < '0' || c > '9')) return false;
+  if (!strncmp(s, "http://", 7)) s += 7;
+  int v[4];
+  for (int i = 0; i < 4; i++) {
+    if (i && *s++ != '.') return false;
+    int d = 0;
+    for (v[i] = 0; *s >= '0' && *s <= '9' && d < 3; d++) v[i] = v[i] * 10 + (*s++ - '0');
+    if (!d || v[i] > 255) return false;
   }
-  memset(&a, 0, sizeof(a));
-  memcpy(a.host, s, k);
-  const char *end = strrchr(a.host, '.');
-  bool home = !letters || !dot || !strcmp(end, ".lan") || !strcmp(end, ".local") || !strcmp(end, ".home") || !strcmp(end, ".internal");
-  long p = 0;
-  if (s[k] == ':') {
+  if (!(v[0] == 10 || (v[0] == 172 && v[1] >= 16 && v[1] <= 31) || (v[0] == 192 && v[1] == 168))) return false;
+  long p = 8088;
+  if (*s == ':') {
     char *e;
-    p = strtol(s + k + 1, &e, 10);
-    if ((*e && *e != '/') || p < 1 || p > 65535) return false;
+    if (s[1] < '0' || s[1] > '9') return false;
+    p = strtol(s + 1, &e, 10);
+    if (p < 1 || p > 65535) return false;
+    s = e;
   }
-  a.tls = secure || (!plain && (p == 443 || (!p && !home)));
-  a.port = (uint16_t)(p ? p : a.tls ? 443 : home ? 8088 : 80);
+  if (*s && *s != '/') return false;
+  memset(&a, 0, sizeof(a));
+  snprintf(a.host, sizeof(a.host), "%d.%d.%d.%d", v[0], v[1], v[2], v[3]);
+  a.port = (uint16_t)p;
   return true;
 }

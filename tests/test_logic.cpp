@@ -6,6 +6,7 @@
 #include "voice_alarm.h"
 #include "weather_parse.h"
 #include "printer_parse.h"
+#include "printer_alerts.h"
 #include "weather_say.h"
 #include "greeting.h"
 #include "place_find.h"
@@ -463,10 +464,20 @@ int main() {
       a[1].state = PS_RUN; strcpy(a[1].err, "0300_400C"); printerReason(a[1], t, sizeof(t)); CHECK(!strcmp(t, "Błąd 0300 400C"));
     }
     char h[64];
-    auto ad = [&](const char *t, const char *host, int port, bool tls) { PrinterAddr x; return printerAddr(t, x) && !strcmp(x.host, host) && x.port == port && x.tls == tls; };
-    CHECK(ad("192.168.1.10:8088", "192.168.1.10", 8088, false) && ad("192.168.1.10", "192.168.1.10", 8088, false) && ad("menager", "menager", 8088, false) && ad("http://menager.lan/monitor.json", "menager.lan", 8088, false) && ad("http://10.0.0.2:81/x", "10.0.0.2", 81, false));
-    CHECK(ad("druk.example.com/monitor.json", "druk.example.com", 443, true) && ad("https://druk.example.com/monitor.json", "druk.example.com", 443, true) && ad("http://druk.example.com", "druk.example.com", 80, false) && ad("druk.example.com:81", "druk.example.com", 81, false) && ad("https://10.0.0.2:8443", "10.0.0.2", 8443, true) && ad("a.pl:443", "a.pl", 443, true));
-    for (const char *t : {"", "ftp://a.pl", "a b", "a:0", "a:8x", "a:70000", "a\r\nX", "https://"}) { PrinterAddr x; CHECK(!printerAddr(t, x)); }
+    auto ad = [&](const char *t, const char *host, int port) { PrinterAddr x; return printerAddr(t, x) && !strcmp(x.host, host) && x.port == port; };
+    CHECK(ad("192.168.1.10:8088", "192.168.1.10", 8088) && ad("192.168.1.10", "192.168.1.10", 8088) && ad("http://10.0.0.2:81/monitor.json", "10.0.0.2", 81) && ad("172.16.0.1", "172.16.0.1", 8088) && ad("172.31.255.254/", "172.31.255.254", 8088) && ad("192.168.100.200:65535", "192.168.100.200", 65535));
+    for (const char *t : {"", "druk.example.com", "https://druk.example.com", "https://192.168.1.10", "menager.lan", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "127.0.0.1", "192.168.1", "192.168.1.256", "192.168.1.1000", "192.168.1.10.5", "192.168.1.10:0", "192.168.1.10:8x", "192.168.1.10:70000", "192.168.1.10:-1", "192.168.1.10:", "192.168.1.10@a.pl", "192.168.1.10\r\nX", "192.168..1", "http://"}) { PrinterAddr x; bool ok = !printerAddr(t, x); if (!ok) printf("  %s\n", t); CHECK(ok); }
+    {   // powiadomienia kilku drukarek
+      PrinterAlerts q; PrinterData a = {}, b = {}; strcpy(a.name, "A1"); strcpy(b.name, "P1S"); a.state = b.state = PS_FINISH;
+      CHECK(!q.top() && !q.count()); q.ack(); CHECK(!q.count());
+      q.add(PE_DONE, 0, a, 5, "20:17"); q.add(PE_DONE, 1, b, 5, "20:17"); CHECK(q.count() == 2 && q.top()->idx == 0 && !strcmp(q.top()->done, "20:17"));      // obie skonczyly w tym samym odczycie
+      q.ack(); CHECK(q.count() == 1 && !strcmp(q.top()->p.name, "P1S")); q.ack(); CHECK(!q.top());
+      q.add(PE_DONE, 0, a, 1, ""); q.add(PE_PROBLEM, 1, b, 2, ""); CHECK(q.top()->e == PE_PROBLEM && q.top()->idx == 1);                                         // czekajaca drukarka pierwsza
+      b.state = PS_RUN; q.update(1, b); CHECK(q.count() == 1 && q.top()->e == PE_DONE); q.update(0, a); CHECK(q.count() == 1);                                 // ruszyla dalej: znika tylko jej powiadomienie
+      q.add(PE_FAILED, 0, a, 3, ""); CHECK(q.count() == 1 && q.top()->e == PE_FAILED); strcpy(b.name, "A1"); q.add(PE_DONE, 1, b, 4, ""); CHECK(q.count() == 2);  // nowsze tej samej zastepuje; taka sama nazwa to nadal dwie drukarki
+      a.state = PS_PREPARE; q.update(0, a); CHECK(q.count() == 1 && q.top()->idx == 1);
+      for (int i = 0; i < 5; i++) { sprintf(a.name, "D%d", i); q.add(PE_DONE, 2, a, i, ""); } CHECK(q.count() == MAX_PRINTERS && !strcmp(q.item(MAX_PRINTERS - 1).p.name, "D4")); q.clear(); CHECK(!q.top());
+    }
     minutesText(h, 64, 59); CHECK(!strcmp(h, "59 min")); minutesText(h, 64, 125); CHECK(!strcmp(h, "2 h 05 min"));
   }
   printf("%d sprawdzen, bledow: %d\n", total, bad);

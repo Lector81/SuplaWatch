@@ -53,7 +53,7 @@ struct Config {
   uint8_t greetWhen = 1;    // GREET_OPEN | GREET_CLOSED
   bool greetOnce = true;    // tylko pierwszy raz danego dnia
   uint32_t wxChan = 0;      // termometr SUPLA zamiast pogody z internetu, 0 = Open-Meteo
-  String prAddr;            // Bambu Lab Menager w sieci lokalnej, np. 192.168.1.10:8088 (puste = bez drukarek, printer.h)
+  String prAddr;            // lokalny adres IP Bambu Lab Menager, np. 192.168.1.10:8088 (puste = bez drukarek, printer.h)
   uint8_t prShow = 1;       // karta na liscie: 0 = zawsze, 1 = gdy drukarka jest wlaczona, 2 = tylko podczas druku (PrShow)
   bool prSaver = true;      // postep wydruku na wygaszaczu zamiast pogody
   bool prAlert = true;      // powiadomienie o koncu i problemach z wydrukiem

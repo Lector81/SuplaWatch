@@ -853,8 +853,7 @@ static void saveScreen() {
 static void savePrinters() {
   String pa = server.arg("prad");
   pa.trim();
-  PrinterAddr a;
-  if (!pa.length() || printerAddr(pa.c_str(), a)) cfg.prAddr = pa;      // tak, jak wpisano
+  cfg.prAddr = pa.length() > 80 ? String() : pa;      // tak, jak wpisano; zly adres strona pokazuje z uwaga
   cfg.prShow = constrain(server.arg("prsh").toInt(), 0, 2);
   cfg.prSaver = server.hasArg("prsv");
   cfg.prAlert = server.hasArg("pral");
@@ -1014,9 +1013,11 @@ static void handleNet() {
   out("<p class=m>Zmiana sieci lub serwera wymaga ponownego uruchomienia.</p>");
   saveBtn("Zapisz i uruchom ponownie");
   out("<form method=post action=/save><input type=hidden name=sec value=pr><div class=c><h2>Drukarki 3D</h2>");
-  field("Adres Bambu Lab Menager", "prad", cfg.prAddr, "maxlength=80 placeholder='np. 192.168.1.10:8088' pattern='(https?://)?[A-Za-z0-9.\\-]+(:[0-9]+)?(/.*)?' title='Np. 192.168.1.10:8088 albo druk.example.com'");
-  out("<p class=m>Adres w sieci domowej działa też bez internetu i odświeża się co 10 s. Adres z internetu (https) odświeża się co 30 s w czasie druku i co minutę poza nim; na czas odczytu panel przerywa nasłuch na 1-2 s. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
-  if (printerCount()) {
+  field("Adres Bambu Lab Menager", "prad", cfg.prAddr, "maxlength=80 inputmode=url placeholder='np. 192.168.1.10:8088'");
+  out("<p class=m>Wpisz lokalny adres IP komputera z menedżerem, np. 192.168.1.10:8088 (bez portu: 8088). Nazwa domeny i adres z internetu nie zadziałają. Panel odczytuje drukarki co 10 s, także bez internetu. Drukarka pojawi się na początku listy, a dotknięcie otworzy ekran wydruku. Puste pole wyłącza drukarki.");
+  PrinterAddr pa;
+  if (cfg.prAddr.length() && !printerAddr(cfg.prAddr.c_str(), pa)) out(" <b>To nie jest lokalny adres IP, więc drukarki są wyłączone. Popraw adres i zapisz.</b>");
+  else if (printerCount()) {
     PrinterData p;
     if (*printerError()) out(" Teraz: " + esc(printerError()) + ".");
     else if (!printerGet(0, p)) out(" Teraz: łączenie. Odśwież stronę za chwilę.");

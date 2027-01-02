@@ -23,6 +23,7 @@
 #include "voice.h"
 #include "weather.h"
 #include "printer.h"
+#include "printer_alerts.h"
 #include "weather_say.h"
 #include "greeting.h"
 #include "openwarn.h"
@@ -294,44 +295,37 @@ static void fillWarn(UiModel &m) {
 }
 
 // ---- Drukarki 3D: powiadomienie o koncu wydruku i o problemie, do nacisniecia OK albo startu kolejnego wydruku ----
-static PrEvent prShown = PE_NONE;
-static PrinterData prData;
-static uint32_t prSinceMs = 0;
-static char prDoneAt[6] = "";
+static PrinterAlerts prAlerts;
+static void pinPrinters() { for (int i = 0; i < MAX_PRINTERS; i++) printerPin(i, i < prAlerts.count() ? prAlerts.item(i).p.name : ""); }
 static void printerAlertTick() {
   printerTick();
-  if (uiPrinterOk()) prShown = PE_NONE;
+  if (uiPrinterOk()) { prAlerts.ack(); pinPrinters(); }
   static uint32_t seen = 0;
   if (seen == printerRev()) return;
   seen = printerRev();
   PrinterData p;
-  for (int i = 0; prShown != PE_NONE && i < printerCount(); i++) {      // sprawa nieaktualna: drukuje dalej albo juz co innego
-    if (!printerGet(i, p) || strcmp(p.name, prData.name)) continue;
-    if (p.state == PS_PREPARE || (p.state == PS_RUN && !p.err[0])) prShown = PE_NONE;
-  }
-  if (!printerCount()) prShown = PE_NONE;
-  PrEvent e = printerTake(p);
-  if (e == PE_NONE || !cfg.prAlert) return;
-  prShown = e;
-  prData = p;
-  prSinceMs = millis();
+  for (int i = 0; i < printerCount(); i++) if (printerGet(i, p)) prAlerts.update(i, p);
+  if (!printerCount()) prAlerts.clear();
   time_t t = time(nullptr);
   struct tm now;
   localtime_r(&t, &now);
-  prDoneAt[0] = 0;
-  if (now.tm_year > 120) snprintf(prDoneAt, sizeof(prDoneAt), "%02d:%02d", now.tm_hour % 24, now.tm_min % 60);
-  logf("drukarka %s: %s", p.name, e == PE_DONE ? "wydruk gotowy" : e == PE_FAILED ? "wydruk przerwany" : "problem");
-  if (quietNow()) return;
-  uiWake();
-  audioWarn(e == PE_DONE ? 0 : cfg.warnSound);
-  if (ttsReady()) audioWarnSay(e == PE_DONE ? "Wydruk gotowy." : e == PE_FAILED ? "Wydruk został przerwany." : "Drukarka czeka na Ciebie.");
-}
-
-static void printerPinTick() {
-  static PrEvent last = PE_NONE;
-  if (last == prShown) return;
-  last = prShown;
-  printerPin(prShown == PE_NONE ? nullptr : prData.name);
+  char at[6] = "";
+  if (now.tm_year > 120) snprintf(at, sizeof(at), "%02d:%02d", now.tm_hour % 24, now.tm_min % 60);
+  int idx;
+  bool fresh[PE_PROBLEM + 1] = {};
+  for (PrEvent e; (e = printerTake(idx, p)) != PE_NONE;) {
+    if (!cfg.prAlert) continue;
+    prAlerts.add(e, idx, p, millis(), at);
+    fresh[e] = true;
+    logf("drukarka %s: %s", p.name, e == PE_DONE ? "wydruk gotowy" : e == PE_FAILED ? "wydruk przerwany" : "problem");
+  }
+  pinPrinters();
+  for (int e = PE_PROBLEM; e > PE_NONE; e--) {      // dwa takie same zdarzenia naraz: jeden sygnal
+    if (!fresh[e] || quietNow()) continue;
+    uiWake();
+    audioWarn(e == PE_DONE ? 0 : cfg.warnSound);
+    if (ttsReady()) audioWarnSay(e == PE_DONE ? "Wydruk gotowy." : e == PE_FAILED ? "Wydruk został przerwany." : "Drukarka czeka na Ciebie.");
+  }
 }
 
 static void fillPrinter(UiModel &m) {
@@ -346,27 +340,29 @@ static void fillPrinter(UiModel &m) {
     m.prEnd = p.end[0] ? String("koniec ") + p.end : String();
     m.prFile = p.file[0] ? p.file : p.name;
   }
-  m.prEvent = prShown;
-  if (prShown == PE_NONE) return;
+  const PrinterAlerts::Item *al = prAlerts.top();
+  m.prEvent = al ? al->e : PE_NONE;
+  if (!al) return;
+  const PrinterData &d = al->p;
   char t[64];
-  m.prName = prData.name;
-  m.prRing = prShown == PE_DONE ? 100 : prData.pct;
-  m.prWhat = prData.file[0] ? prData.file : "Wydruk";
-  if (prShown == PE_DONE) {
-    if (prDoneAt[0]) m.prNote = String("skończone o ") + prDoneAt;
+  m.prName = d.name;
+  m.prRing = al->e == PE_DONE ? 100 : d.pct;
+  m.prWhat = d.file[0] ? d.file : "Wydruk";
+  if (al->e == PE_DONE) {
+    if (al->done[0]) m.prNote = String("skończone o ") + al->done;
     for (int i = 0; i < printerCount(); i++)
-      if (printerGet(i, p) && !strcmp(p.name, prData.name) && p.bed >= 35) m.prHot = String("stół stygnie: ") + (int)p.bed + "°";
-  } else if (prShown == PE_FAILED) {
+      if (i == al->idx && printerGet(i, p) && !strcmp(p.name, d.name) && p.bed >= 35) m.prHot = String("stół stygnie: ") + (int)p.bed + "°";
+  } else if (al->e == PE_FAILED) {
     m.prNote = m.prWhat;
     m.prWhat = "Druk przerwany";
-    m.prSince = String("przy ") + (int)prData.pct + "%";
+    m.prSince = String("przy ") + (int)d.pct + "%";
   } else {
-    printerReason(prData, t, sizeof(t));
+    printerReason(d, t, sizeof(t));
     m.prWhat = t;
-    printerSpool(prData, t, sizeof(t));
+    printerSpool(d, t, sizeof(t));
     m.prNote = t;
-    minutesText(t, sizeof(t), (int)((millis() - prSinceMs) / 60000));
-    if (millis() - prSinceMs >= 60000) m.prSince = String(prData.state == PS_PAUSE ? "stoi od " : "od ") + t;
+    minutesText(t, sizeof(t), (int)((millis() - al->at) / 60000));
+    if (millis() - al->at >= 60000) m.prSince = String(d.state == PS_PAUSE ? "stoi od " : "od ") + t;
   }
 }
 
@@ -535,7 +531,6 @@ void loop() {
   alarmsTick();
   warnTick();
   printerAlertTick();
-  printerPinTick();
   prepareSpeech();
   historyTick();
   weatherTick();
