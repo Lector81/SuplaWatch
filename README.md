@@ -182,7 +182,8 @@ i opisu pogody, a panel łączy się z Open-Meteo tylko po pytaniu o pogodę gł
 Panel może pokazywać stan drukarek z programu Bambu Lab Menager, który działa w sieci domowej (plik `/monitor.json`).
 
 1. Na stronie **Połączenie**, w części **Drukarki 3D**, wpisz lokalny adres IP menedżera, np. `192.168.1.10:8088`. Panel odczytuje go co 10 s, także bez internetu. Nazwa domeny i adres z internetu nie działają.
-2. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
+2. Gdy karta pokazuje „brak połączenia” albo „brak dostępu”, naciśnij **Sprawdź odczyt**. Panel powie, na którym kroku jest problem. Jeśli panel i menedżer są w różnych sieciach (VLAN), zezwól w routerze na ruch z adresu panelu do menedżera.
+3. Wybierz, kiedy karta drukarki ma być na liście: zawsze, gdy drukarka jest włączona (domyślnie) albo tylko podczas druku.
 
 - Karta drukarki jest na początku listy. Dotknięcie otwiera ekran wydruku z linią postępu dookoła, a gest od dołu wraca do listy. Przesunięcie w bok pokazuje parametry i filament.
 - Przy druku z AMS widać wszystkie sloty, a przy druku ze szpuli zewnętrznej tę szpulę. Jej rodzaj i kolor ustawiasz w drukarce; ilości drukarka nie zna.

@@ -7,6 +7,7 @@
 #include "weather_parse.h"
 #include "printer_parse.h"
 #include "printer_alerts.h"
+#include "printer_check.h"
 #include "weather_say.h"
 #include "greeting.h"
 #include "place_find.h"
@@ -467,6 +468,21 @@ int main() {
     auto ad = [&](const char *t, const char *host, int port) { PrinterAddr x; return printerAddr(t, x) && !strcmp(x.host, host) && x.port == port; };
     CHECK(ad("192.168.1.10:8088", "192.168.1.10", 8088) && ad("192.168.1.10", "192.168.1.10", 8088) && ad("http://10.0.0.2:81/monitor.json", "10.0.0.2", 81) && ad("172.16.0.1", "172.16.0.1", 8088) && ad("172.31.255.254/", "172.31.255.254", 8088) && ad("192.168.100.200:65535", "192.168.100.200", 65535));
     for (const char *t : {"", "druk.example.com", "https://druk.example.com", "https://192.168.1.10", "menager.lan", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "127.0.0.1", "192.168.1", "192.168.1.256", "192.168.1.1000", "192.168.1.10.5", "192.168.1.10:0", "192.168.1.10:8x", "192.168.1.10:70000", "192.168.1.10:-1", "192.168.1.10:", "192.168.1.10@a.pl", "192.168.1.10\r\nX", "192.168..1", "http://"}) { PrinterAddr x; bool ok = !printerAddr(t, x); if (!ok) printf("  %s\n", t); CHECK(ok); }
+    {   // sprawdzenie odczytu krok po kroku
+      char o[320]; PrCheck c = {}; printerAddr("192.168.24.41", c.addr);
+      auto st = [&](int a, int b, int d, const char *in, const char *why) {
+        int x = printerStep(c, 0, o, sizeof(o)); bool hit = strstr(o, in) != nullptr, full = strlen(o) < sizeof(o) - 1;
+        int y = printerStep(c, 1, o, sizeof(o)); hit |= strstr(o, in) != nullptr; full &= strlen(o) < sizeof(o) - 1;
+        int z = printerStep(c, 2, o, sizeof(o)); hit |= strstr(o, in) != nullptr;
+        bool ok = x == a && y == b && z == d && hit && full && (*why ? strstr(printerWhy(c), why) != nullptr : !*printerWhy(c));
+        if (!ok) printf("  %d %d %d %s | %s\n", x, y, z, in, printerWhy(c)); return ok; };
+      c.conn = PC_REFUSED; c.printers = -1; CHECK(st(0, -1, -1, "192.168.24.41, port 8088: odrzucone", "brak połączenia"));
+      c.conn = PC_SILENT; CHECK(st(0, -1, -1, "brak odpowiedzi", "nie odpowiada"));
+      c.conn = PC_OK; c.ms = 12; CHECK(st(1, 0, -1, "nie odpowiedział", "nie odpowiada"));
+      c.code = 403; CHECK(st(1, 0, -1, "kod 403", "nie wpuszcza")); c.code = 302; CHECK(st(1, 0, -1, "do logowania", "nie wpuszcza")); c.code = 404; CHECK(st(1, 0, -1, "kod 404", "nie ma danych")); c.code = 500; CHECK(st(1, 0, -1, "kod 500", "odrzucił"));
+      c.code = 200; c.bytes = 900; c.html = true; CHECK(st(1, 0, -1, "zwykle logowanie", "nie wpuszcza")); c.html = false; c.big = true; CHECK(st(1, 0, -1, "za duży", "za duży")); c.big = false;
+      CHECK(st(1, 1, 0, "nieznany format", "niezrozumiała")); c.printers = 0; CHECK(st(1, 1, 0, "żadnej drukarki", "żadnej drukarki")); c.printers = 1; CHECK(st(1, 1, 1, "(900 B)", "")); c.noMem = true; CHECK(st(1, 0, -1, "pamięci", "pamięci"));
+    }
     {   // powiadomienia kilku drukarek
       PrinterAlerts q; PrinterData a = {}, b = {}; strcpy(a.name, "A1"); strcpy(b.name, "P1S"); a.state = b.state = PS_FINISH;
       CHECK(!q.top() && !q.count()); q.ack(); CHECK(!q.count());

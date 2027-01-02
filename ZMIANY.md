@@ -1,5 +1,9 @@
 # Co się zmieniło
 
+## 1.14.1
+- Nowy przycisk **„Sprawdź odczyt”** przy adresie drukarek (strona „Połączenie”). Pokazuje krok po kroku, czy panel łączy się z maszyną, czy dostaje plik `monitor.json` i czy są w nim dane drukarki, a gdy coś nie działa, co sprawdzić.
+- Komunikat na ekranie i w dzienniku rozróżnia odrzucone połączenie od braku odpowiedzi.
+
 ## 1.14.0
 - Nowość: **drukarki 3D Bambu Lab**. Panel pokazuje na początku listy kartę drukarki z postępem. Dotknięcie otwiera ekran z linią postępu dookoła, a przesunięcie w bok - parametry i filament (AMS albo szpula zewnętrzna).
 - W czasie przygotowania druku widać kroki: co już zrobione, co trwa i co jeszcze przed drukarką.

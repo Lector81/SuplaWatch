@@ -1001,6 +1001,29 @@ static void handleAlarmPost() {
 }
 
 // ---- Polaczenie ----
+// POST: zacznij odczyt drukarek, zwraca numer ostatniego
+static void handlePrinterStart() {
+  if (!authOK()) return;
+  if (printerCount()) server.send(200, "text/plain", String((unsigned long)printerCheckStart()));
+  else server.send(409, "text/plain", "");
+}
+// GET ?n=numer: "0", dopoki nie ma nowszego wyniku, potem jego opis
+static void handlePrinterCheck() {
+  if (!authOK()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  PrCheck c = printerCheck();
+  if (c.seq == strtoul(server.arg("n").c_str(), nullptr, 10)) { server.send(200, "text/plain", "0"); return; }
+  String s = "<p class=m>Adres panelu: " + WiFi.localIP().toString() + "</p>";
+  char t[320];
+  for (int i = 0; i < 3; i++) {
+    int ok = printerStep(c, i, t, sizeof(t));
+    if (ok >= 0) s += String(ok ? "<p>✅ " : "<p>❌ ") + esc(t) + "</p>";
+  }
+  PrinterData p;
+  if (c.printers > 0) for (int i = 0; printerGet(i, p); i++) s += "<p class=m>" + esc(p.name) + (p.state == PS_OFFLINE ? ": wyłączona lub bez łączności z menedżerem</p>" : ": włączona</p>");
+  server.send(200, "text/html; charset=utf-8", s);
+}
+
 static void handleNet() {
   if (!authOK()) return;
   if (!cfg.setupDone) { redirect("/"); return; }
@@ -1028,6 +1051,14 @@ static void handleNet() {
     }
   }
   out("</p>");
+  if (printerCount()) {
+    out("<p><button type=button class=g id=prt>Sprawdź odczyt</button></p><div id=prr role=status></div>"
+        "<script>(function(){var b=document.getElementById('prt'),r=document.getElementById('prr'),a=document.getElementById('prad');"
+        "function t(x){if(!x.ok)throw 0;return x.text()}function f(){r.textContent='Panel nie podał wyniku. Spróbuj jeszcze raz.';b.disabled=false}"
+        "b.onclick=function(){if(a.value.trim()!=a.defaultValue){r.textContent='Najpierw zapisz zmieniony adres.';return}b.disabled=true;r.textContent='Sprawdzam, to może potrwać do pół minuty...';"
+        "fetch('/prcheck',{method:'POST',redirect:'manual'}).then(t).then(function(n){var i=0;(function p(){fetch('/prcheck?n='+n,{cache:'no-store',redirect:'manual'}).then(t).then(function(x){"
+        "if(x=='0'){if(++i>60)throw 0;setTimeout(p,700);return}r.innerHTML=x;b.disabled=false}).catch(f)})()}).catch(f)}})()</script>");
+  }
   out("<label for=prsh>Karta drukarki na liście</label><select id=prsh name=prsh>");
   static const char *const ps[] = {"zawsze", "gdy drukarka jest włączona", "tylko podczas druku"};
   for (int i = 0; i < 3; i++) out("<option value=" + String(i) + (cfg.prShow == i ? " selected>" : ">") + ps[i] + "</option>");
@@ -1250,6 +1281,8 @@ void webBegin(bool apMode) {
   server.on("/budzik", HTTP_GET, handleAlarms);
   server.on("/budzik", HTTP_POST, handleAlarmPost);
   server.on("/siec", HTTP_GET, handleNet);
+  server.on("/prcheck", HTTP_GET, handlePrinterCheck);
+  server.on("/prcheck", HTTP_POST, handlePrinterStart);
   server.on("/system", HTTP_GET, handleSystem);
   server.on("/aktualizacja", HTTP_GET, handleUpdatePage);
   server.on("/updstate", HTTP_GET, handleUpdState);

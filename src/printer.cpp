@@ -19,7 +19,16 @@ static PrinterAddr addr = {};                                 // zmienia go tylk
 static volatile uint32_t epoch = 0;                           // rosnie z kazda zmiana adresu: spozniony odczyt starego sie nie liczy
 static volatile uint32_t nextAt = 0;
 static const uint32_t EVERY_MS = 10000, RETRY_MS = 20000, KEEP_MS = 60000;      // KEEP: jak dlugo wolno pokazywac ostatni odczyt
-static const int BODY_MAX = 6144, BODY_STEP = 1024;            // bufor rosnie w miare potrzeby: jedna drukarka to ok. 1 KB
+static const int BODY_MAX = 12288, BODY_STEP = 1024;            // bufor rosnie w miare potrzeby: jedna drukarka to ok. 1 KB
+
+static PrCheck last = {};                                     // wynik ostatniego odczytu, pod blokada mux
+uint32_t printerCheckStart() { nextAt = millis(); return last.seq; }
+PrCheck printerCheck() {
+  portENTER_CRITICAL(&mux);
+  PrCheck c = last;
+  portEXIT_CRITICAL(&mux);
+  return c;
+}
 
 uint32_t printerRev() { return rev; }
 const char *printerError() { return lastErr; }
@@ -62,10 +71,10 @@ PrEvent printerTake(int &idx, PrinterData &p) {
   return e;
 }
 
-struct PrBody { char *s; int n, size; bool noMem; };
+struct PrBody { char *s; int n, size; bool noMem, big; };
 static bool onBody(const uint8_t *d, int n, void *ctx) {
   PrBody *b = (PrBody *)ctx;
-  if (b->n + n >= BODY_MAX) return false;
+  if (b->n + n >= BODY_MAX) { b->big = true; return false; }
   while (b->n + n >= b->size) {
     char *s = (char *)realloc(b->s, b->size + BODY_STEP);
     if (!s) { b->noMem = true; return false; }
@@ -83,37 +92,41 @@ static void readPrinters() {
   a = addr;
   uint32_t ep = epoch;
   portEXIT_CRITICAL(&mux);
-  PrBody b = {(char *)malloc(BODY_STEP), 0, BODY_STEP, false};
+  PrBody b = {(char *)malloc(BODY_STEP), 0, BODY_STEP, false, false};
   PrinterData *p = (PrinterData *)malloc(sizeof(PrinterData) * MAX_PRINTERS);
-  const char *err = "";
-  int n = -1, code = 0;
-  if (!b.s || !p) err = "brak pamięci";
+  PrCheck k = {};
+  k.addr = a;
+  k.printers = -1;
+  if (!b.s || !p) k.noMem = true;
   else {
     b.s[0] = 0;
     GroqTls c;
     HttpBody h;
-    if (!c.connectPlain(a.host, a.port)) {
-      code = c.lastError();
-      err = "brak połączenia z menedżerem drukarek";
-    } else {
+    uint32_t t0 = millis();
+    bool ok = c.connectPlain(a.host, a.port);
+    k.ms = millis() - t0;
+    // odmowa przychodzi od razu, a zapora i zly adres milcza do konca limitu (5 s)
+    k.conn = ok ? PC_OK : k.ms < 4500 ? PC_REFUSED : PC_SILENT;
+    if (ok) {
       char pt[8] = "";
       if (a.port != 80) snprintf(pt, sizeof(pt), ":%u", a.port);
       String req = String("GET /monitor.json HTTP/1.1\r\nHost: ") + a.host + pt + "\r\nUser-Agent: SuplaWatch\r\nAccept: application/json\r\nConnection: close\r\n\r\n";
       uint8_t buf[256];
-      uint32_t t0 = millis();
-      int k;
-      bool ok = c.print(req) && c.flush();
-      while (ok && !h.done() && millis() - t0 < 15000 && (k = c.read(buf, sizeof(buf))) > 0) ok = h.feed(buf, k, onBody, &b);
-      code = h.status;
-      if (b.noMem) err = "brak pamięci";
-      else if (code >= 301 && code <= 308) err = "ten adres przekierowuje na inną stronę, sprawdź port";
-      else if (code == 403 || code == 503) err = "menedżer nie wpuszcza panelu, sprawdź w nim opcję Publiczny monitor.json";
-      else if (code == 404) err = "pod tym adresem nie ma danych drukarek, sprawdź w menedżerze opcję Publiczny monitor.json";
-      else if (code != 200) err = code ? "menedżer drukarek odrzucił zapytanie" : "menedżer drukarek nie odpowiada";
-      else if ((n = printersParse(b.s, p, MAX_PRINTERS)) < 0) err = "niezrozumiała odpowiedź menedżera drukarek";
+      int m;
+      t0 = millis();
+      ok = c.print(req) && c.flush();
+      while (ok && !h.done() && millis() - t0 < 15000 && (m = c.read(buf, sizeof(buf))) > 0) ok = h.feed(buf, m, onBody, &b);
+      k.code = h.status;
+      k.noMem = b.noMem;
+      k.big = b.big;
+      k.bytes = b.n;
+      k.html = *jws(b.s) == '<';
+      if (k.code == 200 && !b.noMem && !b.big && !k.html) k.printers = printersParse(b.s, p, MAX_PRINTERS);
     }
     c.stop();
   }
+  const char *err = printerWhy(k);
+  const int n = k.printers;
   bool stale = ep != epoch;
   if (!*err && !stale) {
     portENTER_CRITICAL(&mux);
@@ -135,10 +148,15 @@ static void readPrinters() {
   free(p);
   free(b.s);
   if (stale) return;
+  k.at = millis();
+  portENTER_CRITICAL(&mux);
+  k.seq = last.seq + 1;
+  last = k;
+  portEXIT_CRITICAL(&mux);
   static uint32_t loggedEp = 0;
   if (strcmp(err, lastErr) || loggedEp != ep) {
     loggedEp = ep;
-    logf("drukarki: %s (%s:%u, kod %d, wolna pamiec %u)", *err ? err : "odczyt dziala", a.host, a.port, code, (unsigned)ESP.getFreeHeap());
+    logf("drukarki: %s (%s:%u, kod %d, wolna pamiec %u)", *err ? err : "odczyt dziala", a.host, a.port, k.code, (unsigned)ESP.getFreeHeap());
     rev = rev + 1;
   }
   lastErr = err;
@@ -170,6 +188,7 @@ void printerTick() {
       epoch = epoch + 1;
       count = 0;
       okAt = 0;
+      last.at = 0;
       for (PrEvent &e : ev) e = PE_NONE;
       rev = rev + 1;
       portEXIT_CRITICAL(&mux);
