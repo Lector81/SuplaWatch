@@ -1,6 +1,6 @@
 # Co się zmieniło
 
-## 1.13.4
+## 1.14.0
 - Nowość: **drukarki 3D Bambu Lab**. Panel pokazuje na początku listy kartę drukarki z postępem. Dotknięcie otwiera ekran z linią postępu dookoła, a przesunięcie w bok - parametry i filament (AMS albo szpula zewnętrzna).
 - W czasie przygotowania druku widać kroki: co już zrobione, co trwa i co jeszcze przed drukarką.
 - Gdy wydruk się skończy, zostanie przerwany albo drukarka czeka (np. na filament), panel pokazuje powiadomienie i gra sygnał. W czasie ciszy nocnej tylko na ekranie.
